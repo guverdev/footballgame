@@ -60,6 +60,7 @@ namespace blunted {
       bool active;
 
       Vector3 color;
+      int captionLook; // -1 unknown, 0 idle, 1 focussed, 2 inactive
 
   };
 

@@ -72,10 +72,11 @@ MenuTask::MenuTask(float aspectRatio, float margin, TTF_Font *defaultFont, TTF_F
   // huisstijl:
   // blauw: 0, 100, 220
   // orange: 240, 100, 0
-  style->SetColor(e_DecorationType_Dark1, Vector3(20, 35, 55));
-  style->SetColor(e_DecorationType_Dark2, Vector3(60, 35, 20));
-  style->SetColor(e_DecorationType_Bright1, Vector3(150, 180, 220));
-  style->SetColor(e_DecorationType_Bright2, Vector3(240, 150, 100));
+  // Hackathon Ready Set Go: the pitch at night, chalk and lime (same values as tools/hack_gen.py)
+  style->SetColor(e_DecorationType_Dark1, Vector3(10, 30, 22));
+  style->SetColor(e_DecorationType_Dark2, Vector3(52, 70, 60));
+  style->SetColor(e_DecorationType_Bright1, Vector3(236, 240, 232));
+  style->SetColor(e_DecorationType_Bright2, Vector3(191, 255, 100));
   style->SetColor(e_DecorationType_Toggled, Vector3(240, 60, 60));
 
   windowManager->SetTimeStep_ms(10);
@@ -99,7 +100,9 @@ MenuTask::MenuTask(float aspectRatio, float margin, TTF_Font *defaultFont, TTF_F
     for (int i = 0; i < size; i++) {
       SideSelection side;
       side.controllerID = i;
-      if ((size > 1 && i == 1) || (size == 1 && i == 0)) {
+      if (getenv("GF_AIONLY")) {
+        side.side = 0;
+      } else if ((size > 1 && i == 1) || (size == 1 && i == 0)) {
         side.side = -1;
       } else {
         side.side = 0;
@@ -167,6 +170,10 @@ void MenuTask::ProcessPhase() {
 }
 
 bool MenuTask::QuickStart() {
+  // GF_QUICKSTART=1 skips the menus once, straight into a match (for testing).
+  // The constructor asks once and the first menu action asks again.
+  static int forcedCalls = getenv("GF_QUICKSTART") ? 2 : 0;
+  if (forcedCalls > 0) { forcedCalls--; return true; }
   return !IsReleaseVersion() && EnvironmentManager::GetInstance().GetTime_ms() < 10000; // after 5 seconds, quickstart disabled (== after > 0 matches have been played)
 }
 

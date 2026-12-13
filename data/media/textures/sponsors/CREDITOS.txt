@@ -1,0 +1,5 @@
+Logos de los auspiciadores del Hackathon Ready Set Go! (JMD Learning, 13 dic 2026).
+Copiados tal cual del flyer del usuario (~/Downloads/flyer-criterio1/img/), sin redibujar ni alterar la marca.
+Pertenecen a sus dueños: Pragmatic, Holistec, GPERÚ, PJG System, Imports King y Anthony Baldoceda (foto).
+pjgsystem.png es el mismo pjgsystem.svg rasterizado a 512 px con Chrome sin ventana.
+tools/assets.py los lee desde esta carpeta para armar las vallas LED y el anillo del estadio.

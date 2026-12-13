@@ -9,9 +9,44 @@
 
 #include "main.hpp"
 
+#include <boost/filesystem.hpp>
+
 struct index3 { int index[3]; };
 
+bool UseGlbPlayers() {
+  static int use = -1;
+  if (use < 0) {
+    use = (!getenv("GF_CLASSIC_PLAYERS") && boost::filesystem::exists("media/objects/players/glb/outfield/outfield_body.object")) ? 1 : 0;
+  }
+  return use == 1;
+}
+
+HackathonScenario &GetHackathonScenario() {
+  static HackathonScenario scenario;
+  static bool ready = false;
+  if (!ready) {
+    ready = true;
+    scenario.penaltyAt_ms = getenv("GF_PENAL_MS") ? atol(getenv("GF_PENAL_MS")) : -1;
+    scenario.baggio = getenv("GF_BAGGIO") != 0;
+    scenario.sureGoal = getenv("GF_PENAL_GOL") != 0;
+    scenario.rainAt_ms = getenv("GF_RAIN_MS") ? atol(getenv("GF_RAIN_MS")) : 80000;
+  }
+  return scenario;
+}
+
+std::string FullbodyObjectFile() {
+  return UseGlbPlayers() ? "media/objects/players/glb/outfield/outfield_body.object" : "media/objects/players/fullbody.object";
+}
+
+std::string FullbodyAseFile() {
+  return UseGlbPlayers() ? "media/objects/players/glb/outfield/outfield_body.ase" : "media/objects/players/models/fullbody.ase";
+}
+
 void GetVertexColors(std::map<Vector3, Vector3> &colorCoords) {
+  GetVertexColors(colorCoords, FullbodyAseFile());
+}
+
+void GetVertexColors(std::map<Vector3, Vector3> &colorCoords, const std::string &filename) {
 
   if (Verbose()) printf("loading vertex colors.. ");
 
@@ -23,7 +58,6 @@ void GetVertexColors(std::map<Vector3, Vector3> &colorCoords) {
   char line[32767];
   std::ifstream file;
 
-  std::string filename = "media/objects/players/models/fullbody.ase";
 
   file.open(filename.c_str(), std::ios::in);
 

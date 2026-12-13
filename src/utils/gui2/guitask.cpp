@@ -18,6 +18,7 @@
 #include "guitask.hpp"
 
 #include "managers/usereventmanager.hpp"
+#include "managers/environmentmanager.hpp"
 
 namespace blunted {
 
@@ -60,6 +61,56 @@ namespace blunted {
   }
 
   void Gui2Task::ProcessEvents() {
+
+    // Test aid: GF_KEYS="3000:return,4200:down,9000:e:20000" presses keys at those times (ms since
+    // launch), to walk the menus and play without a person. Keys: return, escape, up, down, left,
+    // right, f1 or one letter. A third field holds the key that many ms (default 120); several
+    // keys can be down at once.
+    static const char *testKeys = getenv("GF_KEYS");
+    if (testKeys) {
+      struct TestKey { unsigned long at; int key; unsigned long hold; bool down; };
+      static std::vector<TestKey> plan;
+      static bool parsed = false;
+      if (!parsed) {
+        parsed = true;
+        std::string all = testKeys;
+        size_t at = 0;
+        while (at < all.size()) {
+          size_t end = all.find(',', at);
+          if (end == std::string::npos) end = all.size();
+          std::string item = all.substr(at, end - at);
+          size_t colon = item.find(':');
+          if (colon != std::string::npos) {
+            std::string name = item.substr(colon + 1);
+            unsigned long hold = 120;
+            size_t second = name.find(':');
+            if (second != std::string::npos) {
+              hold = strtoul(name.substr(second + 1).c_str(), 0, 10);
+              name = name.substr(0, second);
+            }
+            int key = name == "return" ? SDLK_RETURN : name == "escape" ? SDLK_ESCAPE : name == "up" ? SDLK_UP :
+                      name == "down" ? SDLK_DOWN : name == "left" ? SDLK_LEFT : name == "right" ? SDLK_RIGHT :
+                      name == "f1" ? SDLK_F1 : (name.size() == 1 && name[0] >= 'a' && name[0] <= 'z') ? (int)name[0] : 0;
+            if (key) {
+              TestKey entry = { strtoul(item.substr(0, colon).c_str(), 0, 10), key, hold, false };
+              plan.push_back(entry);
+            }
+          }
+          at = end + 1;
+        }
+      }
+      unsigned long now = EnvironmentManager::GetInstance().GetTime_ms();
+      for (unsigned int i = 0; i < plan.size(); i++) {
+        if (!plan[i].down && now >= plan[i].at && now < plan[i].at + plan[i].hold) {
+          plan[i].down = true;
+          UserEventManager::GetInstance().SetKeyboardState(plan[i].key, true);
+        } else if (plan[i].down && now >= plan[i].at + plan[i].hold) {
+          UserEventManager::GetInstance().SetKeyboardState(plan[i].key, false);
+          plan.erase(plan.begin() + i);
+          i--;
+        }
+      }
+    }
 
     // todo: stop making objects every process(); this is terribly inefficient. find out if they are needed in the first place.
 

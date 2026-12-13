@@ -24,6 +24,7 @@
 #include "../player.hpp"
 #include "../../team.hpp"
 #include "../../match.hpp"
+#include "../../hackathon.hpp"
 
 #include "../../../main.hpp"
 
@@ -1082,6 +1083,14 @@ void Humanoid::CalculateGeomOffsets() {
 
   }
 
+
+  // hackathon, USA 1994: the taker stands with his head down
+  if (match->GetHackathon() && static_cast<PlayerBase*>(match->GetHackathon()->GetHeldPlayer()) == static_cast<PlayerBase*>(player)) {
+    Quaternion bowed; bowed.SetAngleAxis(0.62f, Vector3(1, 0, 0));
+    SetOffset("neck", 1.0f, bowed, true);
+    Quaternion slumped; slumped.SetAngleAxis(0.10f, Vector3(1, 0, 0));
+    SetOffset("middle", 1.0f, slumped, true);
+  }
 }
 
 void Humanoid::SelectRetainAnim() {

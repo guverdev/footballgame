@@ -891,6 +891,12 @@ void TeamAIController::PrepareSetPiece(e_SetPiece setPiece, int takerTeamID) {
 
   if (isTakerTeam) {
     taker = AI_GetClosestPlayer(team, match->GetBall()->Predict(0).Get2D(), false);
+    if (setPiece == e_SetPiece_Penalty) {
+      // hackathon: when Baggio is on the pitch, the penalty is his
+      for (unsigned int i = 0; i < players.size(); i++) {
+        if (players.at(i)->GetPlayerData()->GetLastName() == "Baggio" && players.at(i)->IsActive()) taker = players.at(i);
+      }
+    }
 
     if (setPiece == e_SetPiece_ThrowIn || setPiece == e_SetPiece_KickOff) {
       taker->ResetPosition(match->GetBall()->Predict(0).Get2D() + match->GetBall()->Predict(0).Get2D().GetNormalized(Vector3(0, -team->GetSide(), 0)) * 0.3f, match->GetBall()->Predict(0).Get2D());

@@ -33,6 +33,7 @@
 #include "strategies/offtheball/default_off.hpp"
 #include "strategies/offtheball/goalie_default.hpp"
 #include "../playerofficial.hpp"
+#include "../../hackathon.hpp"
 
 ElizaController::ElizaController(Match *match) : PlayerController(match) {
   lastDesiredDirection = Vector3(0);
@@ -73,6 +74,36 @@ void ElizaController::RequestCommand(PlayerCommandQueue &commandQueue) {
 
   bool manualMovement = false;
   bool extraHaste = false;
+
+
+  // USA 1994: the man who died standing. Still, hands down, eyes on the grass.
+
+  if (match->GetHackathon() && match->GetHackathon()->GetHeldPlayer() == player) {
+    PlayerCommand command;
+    command.desiredFunctionType = e_FunctionType_Movement;
+    command.useDesiredMovement = true;
+    command.useDesiredLookAt = true;
+    command.desiredDirection = CastPlayer()->GetDirectionVec();
+    command.desiredVelocityFloat = idleVelocity;
+    command.desiredLookAt = player->GetPosition().Get2D() + CastPlayer()->GetDirectionVec() * 0.9f;
+    commandQueue.push_back(command);
+    return;
+  }
+
+
+  // the staged Benchips goal: the keeper stays on his line, eyes on the ball
+
+  if (match->GetHackathon() && match->GetHackathon()->GetFrozenPlayer() == player) {
+    PlayerCommand command;
+    command.desiredFunctionType = e_FunctionType_Movement;
+    command.useDesiredMovement = true;
+    command.useDesiredLookAt = true;
+    command.desiredDirection = CastPlayer()->GetDirectionVec();
+    command.desiredVelocityFloat = idleVelocity;
+    command.desiredLookAt = match->GetBall()->Predict(0).Get2D();
+    commandQueue.push_back(command);
+    return;
+  }
 
 
   // celebrate good times come on!
@@ -143,6 +174,11 @@ void ElizaController::RequestCommand(PlayerCommandQueue &commandQueue) {
       actionCommand.useDesiredLookAt = false;
       actionCommand.touchInfo.desiredDirection = (Vector3(-team->GetSide() * pitchHalfW, random(-5, 5), 0) - CastPlayer()->GetPosition()).GetNormalized(Vector3(-team->GetSide(), 0, 0));
       actionCommand.touchInfo.desiredPower = random(0.4f, 1.0f);
+      if (GetHackathonScenario().baggio || GetHackathonScenario().sureGoal) {
+        // staged kick: straight and hard; hackathon.cpp bends the flight right after the touch
+        actionCommand.touchInfo.desiredDirection = (Vector3(-team->GetSide() * pitchHalfW, 0, 0) - CastPlayer()->GetPosition()).GetNormalized(Vector3(-team->GetSide(), 0, 0));
+        actionCommand.touchInfo.desiredPower = 1.0f;
+      }
       commandQueue.push_back(actionCommand);
 
     } else {

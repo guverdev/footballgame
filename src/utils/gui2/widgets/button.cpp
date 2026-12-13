@@ -28,6 +28,7 @@ namespace blunted {
     toggleable = false;
     toggled = false;
     active = true;
+    captionLook = -1;
 
     Redraw();
   }
@@ -54,7 +55,7 @@ namespace blunted {
 
   void Gui2Button::SetColor(const Vector3 &color) {
     this->color = color;
-    captionView->SetColor(color);
+    captionLook = -1; // Redraw picks the caption colour for the current look
     Redraw();
   }
 
@@ -66,32 +67,37 @@ namespace blunted {
     int x_margin = int(round(x_ratio * 0.5));
     int y_margin = int(round(y_ratio * 0.5));
 
-    int alpha = 0;
-    Vector3 color1;
-    if (IsFocussed()) {
-      alpha = 200;
+    // Look: a dark glass bar with a bright edge on the left; the focused one fills with the
+    // bright colour and its text goes dark. The fill fades back after the focus leaves.
+    Gui2Style *style = windowManager->GetStyle();
+    Vector3 dark = style->GetColor(e_DecorationType_Dark1);
+    Vector3 bright = style->GetColor(e_DecorationType_Bright2);
+    if (toggleable && toggled) bright = style->GetColor(e_DecorationType_Toggled);
 
-      color1 = windowManager->GetStyle()->GetColor(e_DecorationType_Bright2);
-      if (toggleable && toggled) color1 = windowManager->GetStyle()->GetColor(e_DecorationType_Toggled);
+    bool focussed = IsFocussed();
+    float fill = focussed ? 1.0f : clamp(1.0f - fadeOut_ms / (float)fadeOutTime_ms, 0.0f, 1.0f);
+    Vector3 body = dark * (1.0f - fill) + bright * fill;
+    int alpha = int(round(165 + 75 * fill));
+    if (!active) body = style->GetColor(e_DecorationType_Dark2);
+    Vector3 edge = focussed ? color : bright;
+    if (!active) edge = style->GetColor(e_DecorationType_Dark2);
 
-    } else {
-      alpha = int(floor(200 - (fadeOut_ms / (float)fadeOutTime_ms * 100)));
-      float bias = fadeOut_ms / (float)fadeOutTime_ms;
+    int edgeWidth = std::max(3, int(round(x_ratio * 0.55)));
+    image->DrawRectangle(0, 0, w, h, body, alpha);
+    image->DrawRectangle(0, 0, edgeWidth, h, edge, 255);
 
-      Vector3 dark1 = windowManager->GetStyle()->GetColor(e_DecorationType_Dark1);
-      if (toggleable && toggled) dark1 = windowManager->GetStyle()->GetColor(e_DecorationType_Toggled);
-
-      Vector3 selectedColor = windowManager->GetStyle()->GetColor(e_DecorationType_Bright2);
-      if (toggleable && toggled) selectedColor = windowManager->GetStyle()->GetColor(e_DecorationType_Toggled);
-
-      color1 = selectedColor * (1 - bias) + dark1 * bias;
+    // the caption is a rendered texture: change it only when the look flips
+    int look = !active ? 2 : (focussed ? 1 : 0);
+    if (look != captionLook) {
+      captionLook = look;
+      if (look == 1) {
+        captionView->SetOutlineColor(bright);
+        captionView->SetColor(dark);
+      } else {
+        captionView->SetOutlineColor(dark);
+        captionView->SetColor(look == 2 ? style->GetColor(e_DecorationType_Dark2) * 2.2f : color);
+      }
     }
-    Vector3 color2 = color;
-    if (!active) {
-      color2 = windowManager->GetStyle()->GetColor(e_DecorationType_Dark2);
-    }
-    image->DrawRectangle(0, 0, w, h, color2, alpha);
-    image->DrawRectangle(x_margin, 0, w - x_margin * 2, h, color1, alpha);
 
     image->OnChange();
   }

@@ -87,9 +87,13 @@ void GamePage::GoExtendedReplayPage() {
   ReplayPage *replayPage = static_cast<ReplayPage*>(windowManager->GetPageFactory()->CreatePage((int)e_PageID_Replay, properties, 0));
 
   // todo: use properties instead?
-  int replayHistoryOffset_ms = match->GetReplaySize_ms();
-  bool stayInReplay = true;
-  replayPage->Autorun(replayHistoryOffset_ms, stayInReplay);
+  if (match->IsGoalScored()) {
+    replayPage->AutorunGoal(match->GetLastGoalActualTime_ms());
+  } else {
+    int replayHistoryOffset_ms = match->GetReplaySize_ms();
+    bool stayInReplay = true;
+    replayPage->Autorun(replayHistoryOffset_ms, stayInReplay);
+  }
 
   delete this;
 }

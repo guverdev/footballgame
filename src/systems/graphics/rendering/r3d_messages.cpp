@@ -5,8 +5,13 @@
 #include "r3d_messages.hpp"
 
 #include "../resources/texture.hpp"
+#include "managers/environmentmanager.hpp"
 
 namespace blunted {
+
+  // hackathon weather and 1994 grade (opengl_renderer3d.cpp)
+  extern float g_hackRain;
+  extern float g_hackSepia;
 
   bool R3DM_SortVertexBufferQueueEntries(const VertexBufferQueueEntry &vb1, const VertexBufferQueueEntry &vb2) {
     return vb1.vertexBuffer->GetResource()->GetID() < vb2.vertexBuffer->GetResource()->GetID();
@@ -244,6 +249,10 @@ namespace blunted {
     renderer->SetUniformFloat("postprocess", "contextY", (float)(height - (view.y + view.height)));
     renderer->SetUniformFloat2("postprocess", "cameraClip", depthParamNear, depthParamFar);
     renderer->SetUniformFloat("postprocess", "fogScale", 0.8f - NormalizedClamp(buffer.cameraFOV, 20, 100) * 0.6f);
+    // hackathon: sun to rain, and the 1994 grade
+    renderer->SetUniformFloat("postprocess", "rain", g_hackRain);
+    renderer->SetUniformFloat("postprocess", "rainTime", (float)(EnvironmentManager::GetInstance().GetTime_ms() % 600000) * 0.001f);
+    renderer->SetUniformFloat("postprocess", "sepia", g_hackSepia);
 
     renderer->SetViewport(view.x, height - (view.y + view.height), view.width, view.height);
 

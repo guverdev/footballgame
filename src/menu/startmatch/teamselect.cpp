@@ -22,7 +22,8 @@ void AddCompetitions(Gui2IconSelector *selector) {
   selector->AddEntry("6", "Serie A", "databases/default/images_competitions/serie_a.png");
   selector->AddEntry("7", "Ligue 1", "databases/default/images_competitions/ligue1.png");
   */
-  DatabaseResult *result = GetDB()->Query("select id, name, logo_url from leagues");
+  // the national teams of the hackathon come first: Italia vs Peru is the match by default
+  DatabaseResult *result = GetDB()->Query("select id, name, logo_url from leagues order by (name = 'Selecciones') desc, id");
 
   for (unsigned int r = 0; r < result->data.size(); r++) {
     int id = atoi(result->data.at(r).at(0).c_str());
@@ -37,9 +38,10 @@ void AddCompetitions(Gui2IconSelector *selector) {
   delete result;
 }
 
-void AddTeams(Gui2IconSelector *selector, const std::string &competition_id) {
+void AddTeams(Gui2IconSelector *selector, const std::string &competition_id, bool away = false) {
 
-  DatabaseResult *result = GetDB()->Query("select id, name, logo_url, kit_url from teams where league_id = " + competition_id + " order by name");
+  // the second side lists the teams the other way round, so it does not start on the same team
+  DatabaseResult *result = GetDB()->Query("select id, name, logo_url, kit_url from teams where league_id = " + competition_id + (away ? " order by name desc" : " order by name"));
 
   for (unsigned int r = 0; r < result->data.size(); r++) {
     int id = atoi(result->data.at(r).at(0).c_str());
@@ -106,7 +108,7 @@ TeamSelectPage::TeamSelectPage(Gui2WindowManager *windowManager, const Gui2PageD
   grid1->Show();
 
   AddCompetitions(competitionSelect1);
-  AddTeams(teamSelect1, "1");
+  AddTeams(teamSelect1, competitionSelect1->GetSelectedEntryID());
 
   this->AddView(p2);
   this->AddView(grid2);
@@ -116,7 +118,7 @@ TeamSelectPage::TeamSelectPage(Gui2WindowManager *windowManager, const Gui2PageD
   grid2->UpdateLayout(0.5);
 
   AddCompetitions(competitionSelect2);
-  AddTeams(teamSelect2, "1");
+  AddTeams(teamSelect2, competitionSelect2->GetSelectedEntryID(), true);
 
   competitionSelect1->SetFocus();
 
@@ -167,7 +169,7 @@ void TeamSelectPage::SetupTeamSelect1() {
 
 void TeamSelectPage::SetupTeamSelect2() {
   teamSelect2->ClearEntries();
-  AddTeams(teamSelect2, competitionSelect2->GetSelectedEntryID());
+  AddTeams(teamSelect2, competitionSelect2->GetSelectedEntryID(), true);
 
   // hax lol, well doesn't seem to work :(
   /*

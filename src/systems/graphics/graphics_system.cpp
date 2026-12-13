@@ -36,7 +36,7 @@ namespace blunted {
     height = config.GetInt("context_y", 720);
     bpp = config.GetInt("context_bpp", 32);
     bool fullscreen = config.GetBool("context_fullscreen", false);
-    renderer3DTask->Run();
+    renderer3DTask->RunOnMainThread();
 
     boost::intrusive_ptr<Renderer3DMessage_CreateContext> createContext(new Renderer3DMessage_CreateContext(width, height, bpp, fullscreen));
     renderer3DTask->messageQueue.PushMessage(createContext);
@@ -70,7 +70,7 @@ namespace blunted {
     renderer3DTask->messageQueue.PushMessage(R3Dshutdown);
     R3Dshutdown->Wait();
 
-    renderer3DTask->Join();
+    renderer3DTask->JoinMainThread();
     delete renderer3DTask;
     renderer3DTask = NULL;
   }

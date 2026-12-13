@@ -269,11 +269,69 @@ class ThreadHudThread : public Thread {
 };
 
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+static int game_main(int argc, const char** argv);
+
+// Browser: the page's main thread owns the canvas and may not block, so it renders in steps,
+// one per animation frame (MainThreadRunner::Pump). The game itself runs on a worker thread.
+static void BrowserFrame() {
+  if (!MainThreadRunner::Get().Pump()) emscripten_cancel_main_loop();
+}
+
 int main(int argc, const char** argv) {
+  boost::thread::attributes attrs;
+  attrs.set_stack_size(32 * 1024 * 1024);
+  new boost::thread(attrs, [argc, argv]() {
+    game_main(argc, argv);
+    MainThreadRunner::Get().SignalExit();
+  });
+  emscripten_set_main_loop(BrowserFrame, 0, 0);
+  return 0;
+}
+
+static int game_main(int argc, const char** argv) {
+#elif defined(__APPLE__)
+#include <CoreFoundation/CoreFoundation.h>
+static int game_main(int argc, const char** argv);
+
+// macOS: Cocoa needs the window and its events on the process main thread.
+// Run the game on a secondary thread; the main thread serves the renderer.
+int main(int argc, const char** argv) {
+  // Holding a letter key opens the macOS accent picker when the user has press-and-hold on
+  // (the default). Sprint is on E: the picker took the keyboard away in the middle of a run.
+  // Set for this process only, nothing is written to disk.
+  CFPreferencesSetAppValue(CFSTR("ApplePressAndHoldEnabled"), kCFBooleanFalse, kCFPreferencesCurrentApplication);
+  int returnCode = 0;
+  boost::thread::attributes attrs;
+  attrs.set_stack_size(64 * 1024 * 1024);
+  boost::thread game(attrs, [&]() {
+    returnCode = game_main(argc, argv);
+    MainThreadRunner::Get().SignalExit();
+  });
+  MainThreadRunner::Get().Serve();
+  game.join();
+  SDL_Quit();
+  return returnCode;
+}
+
+static int game_main(int argc, const char** argv) {
+#else
+int main(int argc, const char** argv) {
+#endif
 
   config = new Properties();
   if (argc > 1) configFile = argv[1];
   config->LoadFile(configFile.c_str());
+#ifdef __EMSCRIPTEN__
+  // the page picks the drawing size (wasm/shell.html): 720, 900 or 1080 lines
+  {
+    int lines = MAIN_THREAD_EM_ASM_INT({ return (typeof gfLines === 'number') ? gfLines : 720; });
+    if (lines != 900 && lines != 1080) lines = 720;
+    config->Set("context_x", lines * 16 / 9);
+    config->Set("context_y", lines);
+  }
+#endif
 
   Initialize(*config);
 
@@ -408,7 +466,7 @@ int main(int argc, const char** argv) {
 
   // TTF_Font *defaultFont = TTF_OpenFont("media/fonts/archivonarrow/ArchivoNarrow-Regular.ttf", 28);
   // TTF_Font *defaultOutlineFont = TTF_OpenFont("media/fonts/archivonarrow/ArchivoNarrow-Regular.ttf", 28);
-  std::string fontfilename = config->Get("font_filename", "media/fonts/alegreya/AlegreyaSansSC-ExtraBold.ttf");
+  std::string fontfilename = config->Get("font_filename", "media/fonts/barlow/BarlowCondensed-Bold.ttf");
   TTF_Font *defaultFont = TTF_OpenFont(fontfilename.c_str(), 32);
   if (!defaultFont) Log(e_FatalError, "football", "main", "Could not load font " + fontfilename);
   TTF_Font *defaultOutlineFont = TTF_OpenFont(fontfilename.c_str(), 32);

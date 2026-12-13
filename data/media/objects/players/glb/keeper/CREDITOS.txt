@@ -1,0 +1,5 @@
+Modelo: Goalkeeper Stylized - Rig and Animation
+Autor: P-Vi.Art (https://sketchfab.com/dpducphong)
+Licencia: CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Fuente: https://sketchfab.com/3d-models/goalkeeper-stylized-rig-and-animation-7de86f9c36f84152a777f27a73646ada
+Convertido con tools/glb2gf.py (pose, pesos y triangulos reducidos).

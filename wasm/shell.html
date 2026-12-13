@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hackathon Ready Set Go: fútbol en el navegador</title>
+<style>
+  @font-face { font-family: "Barlow Condensed"; font-weight: 800; src: url("fonts/BarlowCondensed-ExtraBold.ttf"); font-display: swap; }
+  @font-face { font-family: "Barlow"; font-weight: 600; src: url("fonts/Barlow-SemiBold.ttf"); font-display: swap; }
+  :root { --night: #09140f; --panel: #0c1a16; --chalk: #ecf0e8; --lime: #bfff64; --grey: #96a49c; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--night); color: var(--chalk);
+    font: 600 16px/1.45 "Barlow", system-ui, sans-serif;
+    display: grid; grid-template-rows: 1fr auto; overflow: hidden;
+  }
+  .stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; }
+  /* the size is forced: the game's window layer writes its own width and height on the canvas */
+  canvas {
+    display: block; background: #000; outline: none; margin: 0 auto; flex: none;
+    width: min(100vw, calc((100vh - 2.6rem) * 16 / 9)) !important;
+    height: min(calc(100vw * 9 / 16), calc(100vh - 2.6rem)) !important;
+  }
+  .cover {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    background: radial-gradient(120% 90% at 50% 100%, #0f3a22 0%, var(--night) 62%);
+    padding: 1.5rem; transition: opacity .35s ease;
+  }
+  .cover[hidden] { display: none; }
+  .cover.leaving { opacity: 0; pointer-events: none; }
+  h1 { font: 800 clamp(2.6rem, 9vw, 6.5rem)/.92 "Barlow Condensed", Impact, sans-serif; margin: 0; letter-spacing: .01em; }
+  h1 span { display: block; color: var(--lime); }
+  .lead { color: var(--grey); margin: 1rem auto 1.6rem; max-width: 34rem; }
+  .bar { width: min(26rem, 80vw); height: .5rem; margin: 0 auto; background: #1b2c25; border-radius: 1rem; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--lime); transition: width .2s linear; }
+  .state { margin-top: .8rem; min-height: 1.5em; color: var(--chalk); }
+  .problem { color: #ffb4a8; max-width: 34rem; margin: 1rem auto 0; }
+  button {
+    font: 800 1.5rem/1 "Barlow Condensed", Impact, sans-serif; letter-spacing: .03em;
+    color: var(--panel); background: var(--lime); border: 0; border-radius: .35rem;
+    padding: .8rem 2.4rem; margin-top: 1.2rem; cursor: pointer;
+  }
+  button:focus-visible { outline: 3px solid var(--chalk); outline-offset: 3px; }
+  button[hidden] { display: none; }
+  footer {
+    display: flex; flex-wrap: wrap; gap: .2rem 1.4rem; justify-content: center; align-items: center;
+    padding: .45rem 1rem; background: var(--panel); color: var(--grey); font-size: .9rem; min-height: 2.6rem;
+  }
+  kbd {
+    font: 600 .82rem "Barlow", system-ui, sans-serif; color: var(--panel); background: var(--chalk);
+    border-radius: .25rem; padding: .05rem .4rem; box-shadow: 0 2px 0 #808e84; margin-right: .3rem;
+  }
+  @media (prefers-reduced-motion: reduce) { .cover, .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<main class="stage">
+  <canvas id="canvas" width="1280" height="720" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+  <div class="cover" id="cover">
+    <div>
+      <h1>Hackathon <span>Ready Set Go!</span></h1>
+      <p class="lead">El partido completo y los criterios sorpresa, en el navegador. Se juega con teclado, en una computadora.</p>
+      <div class="bar" id="bar"><i id="fill"></i></div>
+      <p class="state" id="state" role="status">Preparando la descarga</p>
+      <p class="problem" id="problem" hidden></p>
+      <button id="play" hidden>Entrar a la cancha</button>
+    </div>
+  </div>
+</main>
+<footer>
+  <span><kbd>Flechas</kbd>mover</span>
+  <span><kbd>S</kbd>pase</span>
+  <span><kbd>D</kbd>tiro</span>
+  <span><kbd>E</kbd>correr</span>
+  <span><kbd>Q</kbd>cambiar de jugador</span>
+  <span><kbd>Enter</kbd>elegir y pausa</span>
+  <span><kbd>Esc</kbd>volver</span>
+</footer>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('canvas');
+  let ready = false;
+
+  // Drawing size: 720 lines, or 900 on a large or dense screen. ?res=720|900|1080 forces one.
+  const shown = Math.min(innerWidth, (innerHeight - 42) * 16 / 9) * (window.devicePixelRatio || 1);
+  const asked = Number(new URLSearchParams(location.search).get('res'));
+  var gfLines = [720, 900, 1080].includes(asked) ? asked : (shown >= 1500 ? 900 : 720);
+  canvas.width = gfLines * 16 / 9; canvas.height = gfLines;
+
+  // The canvas keeps its picture between frames and has no transparency: the game leaves the
+  // alpha of the 3D picture at zero, and a frame can take more than one screen refresh to draw.
+  // The game asks for its context later and gets this same one.
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true, stencil: true,
+    preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+
+  function fail(text) {
+    $('problem').textContent = text;
+    $('problem').hidden = false;
+    $('bar').hidden = true;
+    $('state').textContent = 'No se pudo abrir el juego';
+  }
+
+  function enter() {
+    $('cover').classList.add('leaving');
+    setTimeout(() => { $('cover').hidden = true; }, 380);
+    canvas.focus();
+    // browsers keep sound off until the person does something on the page
+    try {
+      const al = window.Module && Module.AL;
+      const ctx = al && al.currentCtx && al.currentCtx.audioCtx;
+      if (ctx && ctx.state === 'suspended') ctx.resume();
+    } catch (e) {}
+  }
+  $('play').addEventListener('click', enter);
+
+  var Module = {
+    canvas,
+    print: (t) => console.log(t),
+    printErr: (t) => console.warn(t),
+    setStatus(text) {
+      const m = text && text.match(/\((\d+(?:\.\d+)?)\/(\d+)\)/);
+      if (m) {
+        const part = Math.min(1, Number(m[1]) / Number(m[2]));  // a compressed download reports more than its length
+        $('fill').style.width = (part * 100).toFixed(1) + '%';
+        $('state').textContent = 'Descargando el juego: ' + Math.round(part * 100) + ' %';
+      } else if (text) {
+        $('state').textContent = 'Preparando el juego';
+      }
+    },
+    onRuntimeInitialized() {
+      ready = true;
+      $('fill').style.width = '100%';
+      $('state').textContent = 'Listo';
+      $('play').hidden = false;
+      $('play').focus();
+    },
+    onAbort(what) { fail('El juego se detuvo: ' + what); },
+  };
+
+  window.addEventListener('error', (e) => { if (!ready) fail('Error al cargar: ' + (e.message || 'desconocido')); });
+
+  if (!window.crossOriginIsolated) {
+    fail('Esta página necesita las cabeceras Cross-Origin-Opener-Policy y Cross-Origin-Embedder-Policy del servidor para usar varios hilos.');
+  } else if (!document.createElement('canvas').getContext('webgl2')) {
+    fail('Este navegador no ofrece WebGL 2. Prueba con Chrome, Edge o Firefox actualizados.');
+  } else {
+    const s = document.createElement('script');
+    s.src = 'gameplayfootball.js';
+    s.onerror = () => fail('No se pudo descargar gameplayfootball.js.');
+    document.body.appendChild(s);
+  }
+</script>
+</body>
+</html>

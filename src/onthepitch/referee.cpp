@@ -8,6 +8,7 @@
 #include "managers/resourcemanagerpool.hpp"
 
 #include "match.hpp"
+#include "hackathon.hpp"
 #include "AIsupport/AIfunctions.hpp"
 
 #include "../main.hpp"
@@ -67,6 +68,36 @@ Referee::~Referee() {
 
 void Referee::Process() {
   //printf("%i", match->GetMatchState());
+
+  // Test aid: GF_FORCE_SETPIECE="ms,kind" gives team 0 a free kick (f),
+  // corner (c) or penalty (p) at that match time, to check the cameras.
+  static const char *forceSetPiece = getenv("GF_FORCE_SETPIECE");
+  long scenarioPenalty = GetHackathonScenario().penaltyAt_ms; // the hackathon scenarios of the main menu
+  if ((forceSetPiece || scenarioPenalty >= 0) && match->IsInPlay() && !match->IsInSetPiece() && !buffer.active) {
+    unsigned long at = 0;
+    char kind = 'f';
+    if (forceSetPiece) sscanf(forceSetPiece, "%lu,%c", &at, &kind);
+    if (scenarioPenalty >= 0) { at = scenarioPenalty; kind = 'p'; }
+    if (match->GetActualTime_ms() == at) {
+      float attack = -match->GetTeam(0)->GetSide(); // team 0 attacks this end
+      match->StopPlay();
+      buffer.stopTime = match->GetActualTime_ms();
+      buffer.prepareTime = buffer.stopTime + 2000;
+      buffer.startTime = buffer.prepareTime + 2000;
+      buffer.teamID = match->GetTeam(0)->GetID();
+      if (kind == 'c') {
+        buffer.desiredSetPiece = e_SetPiece_Corner;
+        buffer.restartPos = Vector3(pitchHalfW * attack, pitchHalfH, 0);
+      } else if (kind == 'p') {
+        buffer.desiredSetPiece = e_SetPiece_Penalty;
+        buffer.restartPos = Vector3((pitchHalfW - 11.0f) * attack, 0, 0);
+      } else {
+        buffer.desiredSetPiece = e_SetPiece_FreeKick;
+        buffer.restartPos = Vector3((pitchHalfW - 24.0f) * attack, 6.0f, 0);
+      }
+      buffer.active = true;
+    }
+  }
 
   if (match->IsInPlay() && !match->IsInSetPiece()) {
 
@@ -151,6 +182,8 @@ void Referee::Process() {
           buffer.desiredSetPiece = e_SetPiece_GoalKick;
           buffer.stopTime = match->GetActualTime_ms();
           buffer.prepareTime = match->GetActualTime_ms() + 2000;
+          // USA 1994: nobody moves while the taker stands there
+          if (GetHackathonScenario().baggio && match->GetHackathon() && match->GetHackathon()->PenaltyKicked()) buffer.prepareTime += 6500;
           buffer.startTime = buffer.prepareTime + 2000;
           buffer.restartPos = Vector3(pitchHalfW * 0.92 * -lastSide, 0, 0);
           buffer.teamID = abs(lastTouchTeam->GetID() - 1);

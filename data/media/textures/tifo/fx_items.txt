@@ -1,0 +1,30 @@
+# written by tools/tifo_gen.py: name kind team [hidden while this team's tifo is up]
+spon_pragmatic banner -1
+spon_holistec banner -1
+spon_gperu banner -1
+spon_pjg banner -1
+spon_importking banner -1
+spon_anthony banner -1
+banner_vamos_local banner 0
+banner_barra_local banner 0
+banner_pasion_local banner 0
+banner_rival banner 1
+banner_aguante_rival banner 1
+banner_rival_de_corazon banner 1
+banner_local_de_mi_vida banner 0
+banner_siempre_contigo banner -1
+banner_juego_limpio banner -1
+upper_home banner 0 0
+upper_away banner 1 1
+upper_spon_home banner -1 0
+upper_spon_away banner -1 1
+drop_holistec banner -1
+drop_importking banner -1
+drop_pjg banner -1
+drop_anthony banner -1
+drop_home banner 0
+drop_away banner 1
+flag_home flag 0
+flag_away flag 1
+tifo_home tifo 0
+tifo_away tifo 1

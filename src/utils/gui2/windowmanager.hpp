@@ -59,6 +59,9 @@ namespace blunted {
 
       float GetAspectRatio() const { return aspectRatio; }
 
+      // colour of the full-window background behind pages (black by default)
+      void SetBlackoutColour(const Vector3 &colour);
+
       void SetPageFactory(Gui2PageFactory *factory) { pageFactory = factory; factory->SetWindowManager(this); }
       Gui2PageFactory *GetPageFactory() { return pageFactory; }
       Gui2PagePath *GetPagePath() { return pagePath; }

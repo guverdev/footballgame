@@ -330,9 +330,27 @@ typedef std::vector<PassRating> PassRatings;
 
 
 void GetVertexColors(std::map<Vector3, Vector3> &colorCoords);
+void GetVertexColors(std::map<Vector3, Vector3> &colorCoords, const std::string &filename);
+
+// Player body: the GLB conversion from tools/glb2gf.py when present
+// (media/objects/players/glb/outfield/), else the original low-poly body.
+// GF_CLASSIC_PLAYERS=1 forces the original.
+bool UseGlbPlayers();
+std::string FullbodyObjectFile();
+std::string FullbodyAseFile();
 
 e_FunctionType StringToFunctionType(const std::string &fun);
 
 float GetGlobalVelocityMultiplier();
+
+// Hackathon Ready Set Go: what the next match stages (see onthepitch/hackathon.hpp).
+// Set by the main menu; GF_PENAL_MS, GF_BAGGIO, GF_PENAL_GOL and GF_RAIN_MS set it for tests.
+struct HackathonScenario {
+  long penaltyAt_ms; // team 0 gets a penalty at this match time; -1: only the ones the match gives
+  bool baggio;       // USA 1994: over the bar, and the taker stays standing
+  bool sureGoal;     // the kick goes low to a corner
+  long rainAt_ms;    // the sun gives way to rain from this match time; -1: never
+};
+HackathonScenario &GetHackathonScenario();
 
 #endif

@@ -1,0 +1,5 @@
+Modelo: Football player
+Autor: tomleeosborn (https://sketchfab.com/tomleeosborn)
+Licencia: SKETCHFAB Standard (https://sketchfab.com/licenses)
+Fuente: https://sketchfab.com/3d-models/football-player-7a090ff29ec04800b30e4461a056bafb
+Convertido con tools/glb2gf.py (pose, pesos y triangulos reducidos).

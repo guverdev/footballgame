@@ -4,6 +4,9 @@
 
 #include "match.hpp"
 
+#include "glbkit.hpp"
+#include "hackathon.hpp"
+
 #include "../main.hpp"
 
 #include "proceduralpitch.hpp"
@@ -110,11 +113,12 @@ Match::Match(MatchData *matchData, const std::vector<IHIDevice*> &controllers) :
   Log(e_Notice, "Match", "Match", "Loading fullbody object");
 
   ObjectLoader loader;
-  fullbodyNode = loader.LoadObject(GetScene3D(), "media/objects/players/fullbody.object");
+  fullbodyNode = loader.LoadObject(GetScene3D(), FullbodyObjectFile());
 
   Log(e_Notice, "Match", "Match", "Fullbody object: getting vertex colors");
 
   GetVertexColors(colorCoords);
+  if (UseGlbPlayers()) GlbBodies::Load(GetScene3D());
 
   designatedPossessionPlayer = 0;
 
@@ -144,6 +148,7 @@ Match::Match(MatchData *matchData, const std::vector<IHIDevice*> &controllers) :
 
   std::string kitFilename = "media/objects/players/textures/referee_kit.png";
   boost::intrusive_ptr < Resource<Surface> > kit = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch(kitFilename);
+  if (UseGlbPlayers() && GlbBodies::Find("outfield")) kit = GlbKit(GlbBodies::Find("outfield"), "referee", Vector3(28, 28, 30), Vector3(225, 205, 40));
   officials = new Officials(this, fullbodyNode, colorCoords, kit, anims);
 
   dynamicNode->AddObject(officials->GetYellowCardGeom());
@@ -201,8 +206,24 @@ Match::Match(MatchData *matchData, const std::vector<IHIDevice*> &controllers) :
   tmpStadiumNode->Exit();
   tmpStadiumNode.reset();
 
+  // Football Lab banners, barra flags and tifos (tools/tifo_gen.py)
+  if (!SuperDebug() && boost::filesystem::exists("media/objects/stadiums/fx/fx.object")) {
+    boost::intrusive_ptr<Node> fxNode = loader.LoadObject(GetScene3D(), "media/objects/stadiums/fx/fx.object");
+    fxNode->SetLocalMode(e_LocalMode_Absolute);
+    stadiumNode->AddNode(fxNode);
+    Log(e_Notice, "Match", "Match", "Loaded stadium fx (banners, flags, tifos)");
+  } else {
+    Log(e_Warning, "Match", "Match", "No stadium fx object");
+  }
+
   stadiumNode->SetLocalMode(e_LocalMode_Absolute);
   GetScene3D()->AddNode(stadiumNode);
+
+  stadiumFx = new StadiumFX();
+  Vector3 teamColours[4] = { matchData->GetTeamData(0)->GetColor1(), matchData->GetTeamData(0)->GetColor2(),
+                             matchData->GetTeamData(1)->GetColor1(), matchData->GetTeamData(1)->GetColor2() };
+  stadiumFx->Load(teamColours);
+  hackathon = new HackathonShow(this);
 
 
   // goal netting
@@ -411,6 +432,10 @@ void Match::Exit() {
 
 
   delete possessionSideHistory;
+  delete hackathon;
+  hackathon = 0;
+  delete stadiumFx;
+  stadiumFx = 0;
 
   anims.reset();
   teams[0]->Exit();
@@ -434,6 +459,7 @@ void Match::Exit() {
 
   fullbodyNode->Exit();
   fullbodyNode.reset();
+  GlbBodies::Clear();
 
   messageCaption->Hide();
 
@@ -521,6 +547,11 @@ void Match::SetRandomSunParams() {
   if (Verbose()) randomAddition.Print();
 
   static_pointer_cast<Light>(sunNode->GetObject("sun"))->SetColor(sunColor * brightness);
+  sunBaseColor = sunColor * brightness;
+}
+
+void Match::SetSunBrightness(float factor) {
+  if (sunNode) static_pointer_cast<Light>(sunNode->GetObject("sun"))->SetColor(sunBaseColor * factor);
 }
 
 void Match::RandomizeAdboards(boost::intrusive_ptr<Node> stadiumNode) {
@@ -532,7 +563,15 @@ void Match::RandomizeAdboards(boost::intrusive_ptr<Node> stadiumNode) {
 
   DirectoryParser parser;
   std::vector<std::string> files;
-  parser.Parse("media/textures/adboards", "png", files, false);
+  // Football Lab LED boards: every board shows the same scrolling texture,
+  // which StadiumFX rewrites while the match runs.
+  SDL_Surface *ledProbe = IMG_Load("media/textures/led/board.png");
+  if (ledProbe) {
+    SDL_FreeSurface(ledProbe);
+    files.push_back("media/textures/led/board.png");
+  } else {
+    parser.Parse("media/textures/adboards", "png", files, false);
+  }
 
   std::vector < boost::intrusive_ptr < Resource<Surface> > > adboardSurfaces;
   for (unsigned int i = 0; i < files.size(); i++) {
@@ -542,6 +581,16 @@ void Match::RandomizeAdboards(boost::intrusive_ptr<Node> stadiumNode) {
   if (Verbose()) printf("%lu adboards loaded (out of %lu files)\n", adboardSurfaces.size(), files.size());
   if (adboardSurfaces.empty()) return;
 
+
+  // crowd textures (one per stand type, animated by StadiumFX)
+  std::vector < boost::intrusive_ptr < Resource<Surface> > > crowdSurfaces;
+  SDL_Surface *crowdProbe = IMG_Load(CrowdAnimator::VariantIdent(0));
+  if (crowdProbe) {
+    SDL_FreeSurface(crowdProbe);
+    for (int v = 0; v < CrowdAnimator::variantCount; v++) {
+      crowdSurfaces.push_back(ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch(CrowdAnimator::VariantIdent(v)));
+    }
+  }
 
   // collect adboard geoms
 
@@ -567,10 +616,33 @@ void Match::RandomizeAdboards(boost::intrusive_ptr<Node> stadiumNode) {
       if (tmesh.at(i).material.diffuseTexture != boost::intrusive_ptr< Resource<Surface> >()) {
         std::string identString = tmesh.at(i).material.diffuseTexture->GetIdentString();
         //printf("%s\n", identString.c_str());
+        if (identString.find("crowd01") != std::string::npos && !crowdSurfaces.empty()) {
+          // which stand is this strip in? home end (x < 0), away end, or the sides
+          MaterializedTriangleMesh &mesh = tmesh.at(i);
+          int count = mesh.verticesDataSize / GetTriangleMeshElementCount() / 3;
+          Vector3 centre;
+          for (int v = 0; v < count; v++) centre += Vector3(mesh.vertices[v * 3], mesh.vertices[v * 3 + 1], mesh.vertices[v * 3 + 2]);
+          if (count > 0) centre /= (float)count;
+          int variant = 2;
+          if (fabs(centre.coords[0]) > pitchHalfW + 3.0f && fabs(centre.coords[1]) < pitchHalfH + 8.0f) variant = centre.coords[0] < 0 ? 0 : 1;
+          mesh.material.diffuseTexture = crowdSurfaces[variant];
+          mesh.material.normalTexture.reset();
+          // the stands sit under the roof; a little self light keeps the fans readable
+          mesh.material.self_illumination = Vector3(0.12f, 0.12f, 0.12f);
+        }
+        if (ledProbe && identString.find("abstractads") != std::string::npos) {
+          tmesh.at(i).material.self_illumination = Vector3(1.0f, 1.0f, 1.0f);
+        }
         if (identString.find("ad_placeholder") == 0) {
-          tmesh.at(i).material.diffuseTexture = adboardSurfaces.at(int(floor(random(0, adboardSurfaces.size() - 1.001f))));
+          int pick = int(floor(random(0, adboardSurfaces.size() - 0.001f)));
+          tmesh.at(i).material.diffuseTexture = adboardSurfaces.at(clamp(pick, 0, int(adboardSurfaces.size()) - 1));
           tmesh.at(i).material.specular_amount = 0.2f;
           tmesh.at(i).material.shininess = 0.1f;
+          if (ledProbe) {
+            // an LED screen gives off its own light
+            tmesh.at(i).material.self_illumination = Vector3(1.0f, 1.0f, 1.0f);
+            tmesh.at(i).material.specular_amount = 0.05f;
+          }
         }
       } else if (Verbose()) printf("no diffuse texture\n");
     }
@@ -817,6 +889,14 @@ void Match::UpdateIngameCamera() {
 
     }
 
+  } else if (UpdateGoalCinematics()) {
+
+    // goal cinematics: scorer close-up, the fans, the celebration (see below)
+    if (goalScoredTimer == 6000) {
+      pause = true;
+      sig_OnExtendedReplayMoment(this);
+    }
+
   } else {
 
     // scorer cam
@@ -840,6 +920,138 @@ void Match::UpdateIngameCamera() {
       sig_OnExtendedReplayMoment(this);
     }
   }
+
+  // free kicks, corners and penalties: low camera behind the taker
+  if (!IsGoalScored()) UpdateSetPieceCamera();
+  if (hackathon) hackathon->UpdateCamera(); // USA 1994: the taker, standing
+
+  // Test aid: GF_CAM="x,y,z,yaw,pitch,fov" fixes the camera. yaw 0 looks
+  // along +y (from the main stand towards the far stand), pitch is degrees
+  // below the horizon, fov in degrees.
+  static const char *fixedCam = getenv("GF_CAM");
+  if (fixedCam) {
+    float x = 0, y = -60, z = 20, yaw = 0, pitch = 20, fovDeg = 30;
+    sscanf(fixedCam, "%f,%f,%f,%f,%f,%f", &x, &y, &z, &yaw, &pitch, &fovDeg);
+    cameraOrientation.SetAngleAxis((90.0f - pitch) / 180.0f * pi, Vector3(1, 0, 0));
+    cameraNodeOrientation.SetAngleAxis(yaw / 180.0f * pi, Vector3(0, 0, 1));
+    cameraNodePosition = Vector3(x, y, z);
+    cameraFOV = fovDeg;
+    cameraNearCap = 1;
+    cameraFarCap = 300;
+  }
+  // Test aid: GF_CAM_CLOSE="distance,height,fov" follows the player on the
+  // ball from the main-stand side, for close-ups of the player models.
+  static const char *closeCam = getenv("GF_CAM_CLOSE");
+  if (closeCam && designatedPossessionPlayer) {
+    float dist = 4, height = 1.4, fovDeg = 35;
+    sscanf(closeCam, "%f,%f,%f", &dist, &height, &fovDeg);
+    Vector3 target = designatedPossessionPlayer->GetPosition();
+    float pitch = atan2(height - 1.0f, dist) * 180.0f / pi;
+    cameraOrientation.SetAngleAxis((90.0f - pitch) / 180.0f * pi, Vector3(1, 0, 0));
+    cameraNodeOrientation.SetAngleAxis(0, Vector3(0, 0, 1));
+    cameraNodePosition = Vector3(target.coords[0], target.coords[1] - dist, height);
+    cameraFOV = fovDeg;
+    cameraNearCap = 0.3;
+    cameraFarCap = 300;
+  }
+}
+
+
+void Match::SetLookAtCamera(const Vector3 &pos, const Vector3 &target, float fovDeg, float nearCap) {
+  Vector3 d = target - pos;
+  float flat = sqrt(d.coords[0] * d.coords[0] + d.coords[1] * d.coords[1]);
+  radian yaw = atan2(-d.coords[0], d.coords[1]);
+  radian pitch = atan2(-d.coords[2], flat + 0.0001f); // below the horizon
+  cameraOrientation.SetAngleAxis(0.5f * pi - pitch, Vector3(1, 0, 0));
+  cameraNodeOrientation.SetAngleAxis(yaw, Vector3(0, 0, 1));
+  cameraNodePosition = pos;
+  cameraFOV = fovDeg;
+  cameraNearCap = nearCap;
+  cameraFarCap = 300;
+}
+
+// keep a camera inside the stadium bowl, near the pitch
+static Vector3 KeepNearPitch(Vector3 pos) {
+  pos.coords[0] = clamp(pos.coords[0], -pitchHalfW - 7.0f, pitchHalfW + 7.0f);
+  pos.coords[1] = clamp(pos.coords[1], -pitchHalfH - 6.0f, pitchHalfH + 6.0f);
+  return pos;
+}
+
+// After a goal, from 1 s until the replay at 6 s: three cuts, like a TV
+// broadcast. 1) the scorer, close and low from the front; 2) the scoring
+// team's end, where its fans raise the tifo; 3) a low orbit around the
+// celebration. Returns false outside that window.
+bool Match::UpdateGoalCinematics() {
+  if (!IsGoalScored() || goalScoredTimer < 1000) return false;
+  unsigned long t = goalScoredTimer;
+  Vector3 scorer = lastGoalScorer ? lastGoalScorer->GetPosition() : ball->Predict(0).Get2D();
+
+  if (t < 2800) {
+    if (cineCut != 0) {
+      cineCut = 0;
+      cineScorerDir = lastGoalScorer ? lastGoalScorer->GetDirectionVec().Get2D() : Vector3(0);
+      if (cineScorerDir.GetLength() < 0.1f) cineScorerDir = (Vector3(0) - scorer).Get2D();
+      if (cineScorerDir.GetLength() < 0.1f) cineScorerDir = Vector3(0, -1, 0);
+      cineScorerDir.Normalize();
+    }
+    float p = (t - 1000) / 1800.0f;
+    Vector3 side(-cineScorerDir.coords[1], cineScorerDir.coords[0], 0);
+    Vector3 pos = scorer + cineScorerDir * (7.5f - 2.0f * p) + side * 1.6f + Vector3(0, 0, 1.5f);
+    SetLookAtCamera(KeepNearPitch(pos), scorer + Vector3(0, 0, 1.2f), 24.0f);
+    return true;
+  }
+
+  if (t < 4300) {
+    cineCut = 1;
+    // the tifo of team 0 is on the -x end, team 1's on the +x end (stadiumfx)
+    float end = (lastGoalTeamID == 0) ? -1.0f : 1.0f;
+    float p = (t - 2800) / 1500.0f;
+    Vector3 pos(end * 40.0f, -14.0f + 6.0f * p, 1.5f);
+    Vector3 target(end * 72.0f, -8.0f + 14.0f * p, 9.0f);
+    SetLookAtCamera(pos, target, 42.0f);
+    return true;
+  }
+
+  cineCut = 2;
+  radian rot = (t - 4300) * 0.0004f;
+  Vector3 offset = cineScorerDir.GetRotated2D(rot) * 8.5f;
+  Vector3 pos = scorer + offset + Vector3(0, 0, 1.9f);
+  SetLookAtCamera(KeepNearPitch(pos), scorer + Vector3(0, 0, 1.1f), 32.0f);
+  return true;
+}
+
+// Free kicks, corners and penalties: from the moment the players are placed
+// until just after the kick, a low camera behind the ball looks over the
+// taker's shoulder towards the goal; then the broadcast camera takes over.
+bool Match::UpdateSetPieceCamera() {
+  static Vector3 heldPos;
+  static unsigned long heldUntil_ms = 0;
+  const RefereeBuffer &b = referee->GetBuffer();
+  bool kind = b.desiredSetPiece == e_SetPiece_FreeKick || b.desiredSetPiece == e_SetPiece_Corner || b.desiredSetPiece == e_SetPiece_Penalty;
+  Vector3 ballPos = ball->Predict(0);
+
+  if (b.active && kind && b.taker && actualTime_ms >= b.prepareTime + 200) {
+    Team *team = b.taker->GetTeam();
+    float goalX = pitchHalfW * -team->GetSide();
+    Vector3 aim(goalX, 0, 0);
+    // corners: look at the middle of the box, not the post
+    if (b.desiredSetPiece == e_SetPiece_Corner) aim.coords[0] = goalX - signSide(goalX) * 9.0f;
+    Vector3 dir = (aim - ballPos).Get2D();
+    if (dir.GetLength() < 0.1f) dir = Vector3(-team->GetSide(), 0, 0);
+    dir.Normalize();
+    Vector3 side(-dir.coords[1], dir.coords[0], 0);
+    Vector3 pos = ballPos.Get2D() - dir * 6.0f + side * 0.9f + Vector3(0, 0, 1.8f);
+    heldPos = KeepNearPitch(pos);
+    heldUntil_ms = actualTime_ms + 1100;
+    SetLookAtCamera(heldPos, ballPos.Get2D() + dir * 20.0f + Vector3(0, 0, 0.8f), 42.0f);
+    return true;
+  }
+  // right after the kick: same place, following the ball
+  if (actualTime_ms < heldUntil_ms && heldUntil_ms - actualTime_ms <= 1100) {
+    SetLookAtCamera(heldPos, ballPos, 42.0f);
+    return true;
+  }
+  return false;
 }
 
 
@@ -953,8 +1165,9 @@ void Match::Process() {
         // slow decay
         excitement = clamp(excitement * 0.998f + cur_excitement * 0.002f, 0.0f, 1.0f);
       }
-      crowd01->SetGain((excitement) * 0.5f * GetConfiguration()->GetReal("audio_volume", 0.5f));
-      crowd02->SetGain(clamp((excitement - 0.3f) * 1.43f, 0.0f, 1.0f) * 0.5f * GetConfiguration()->GetReal("audio_volume", 0.5f));
+      float duck = hackathon ? hackathon->CrowdDuck() : 1.0f;
+      crowd01->SetGain((excitement) * 0.5f * duck * GetConfiguration()->GetReal("audio_volume", 0.5f));
+      crowd02->SetGain(clamp((excitement - 0.3f) * 1.43f, 0.0f, 1.0f) * 0.5f * duck * GetConfiguration()->GetReal("audio_volume", 0.5f));
     }
 
 
@@ -966,6 +1179,15 @@ void Match::Process() {
 
     if (IsInPlay() && !IsInSetPiece()) GetMatchData()->AddPossessionTime_10ms(designatedPossessionPlayer->GetTeamID());
 
+
+    // Test aid: GF_FORCE_GOAL_MS=<ms> shoots the ball into the goal team 0
+    // attacks at that match time, to check the goal cinematics and replay.
+    static const char *forceGoal = getenv("GF_FORCE_GOAL_MS");
+    if (forceGoal && IsInPlay() && !IsInSetPiece() && actualTime_ms == strtoul(forceGoal, 0, 10)) {
+      float attack = -teams[0]->GetSide();
+      ball->SetPosition(Vector3((pitchHalfW - 9.0f) * attack, 2.0f, 0.3f));
+      ball->SetMomentum(Vector3(attack * 26.0f, -1.5f, 2.0f));
+    }
 
     // check for goals
 
@@ -989,6 +1211,9 @@ void Match::Process() {
         teams[0]->GetController()->UpdateTactics();
       }
       if (t1goal || t2goal) {
+
+        lastGoalActualTime_ms = actualTime_ms;
+        cineCut = -1;
 
         // find out who scored
         bool ownGoal = true;
@@ -1127,6 +1352,9 @@ void Match::Process() {
 
     positionLogFile << bla.c_str();
   }
+
+  if (hackathon) hackathon->Process();
+  if (stadiumFx) stadiumFx->Process(IsGoalScored(), lastGoalTeamID, excitement, hackathon && hackathon->PenaltyLeds());
 
   iterations.Lock();
   iterations.data++;
@@ -1267,6 +1495,8 @@ void Match::Put() {
   } else { // pause
     ProcessReplayMessages();
   }
+
+  if (hackathon) hackathon->Put();
 
   GetDynamicNode()->RecursiveUpdateSpatialData(e_SpatialDataType_Both);
 
@@ -2093,6 +2323,25 @@ void Match::SetReplayCamera(int camType, const Vector3 &target, float modifierVa
       cameraNodeOrientation.SetAngleAxis((target - cameraNodePosition).GetAngle2D() + 1.5f * pi, Vector3(0, 0, 1));
       cameraNearCap = 1.0;
       cameraFarCap = 250.0;
+      }
+      break;
+
+    // goal replay, part one: low, long lens from the main stand, following the ball
+    case 4:
+      {
+      Vector3 pos(clamp(target.coords[0] * 0.85f, -pitchHalfW, pitchHalfW), -pitchHalfH - 9.0f, 4.0f);
+      SetLookAtCamera(pos, target + Vector3(0, 0, 0.6f), 17.0f, 1.0f);
+      }
+      break;
+
+    // goal replay, part two: low on the goal line, beside the post, looking
+    // out at the shot coming in (from the side away from the ball)
+    case 5:
+      {
+      float side = target.coords[0] > 0 ? 1.0f : -1.0f;
+      float across = target.coords[1] > 0 ? -1.0f : 1.0f;
+      Vector3 pos(side * (pitchHalfW - 0.3f), across * 9.0f, 1.3f);
+      SetLookAtCamera(pos, target + Vector3(0, 0, 0.3f), 40.0f, 0.5f);
       }
       break;
 

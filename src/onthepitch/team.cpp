@@ -4,6 +4,8 @@
 
 #include "team.hpp"
 
+#include "glbkit.hpp"
+
 #include "match.hpp"
 
 #include "../gamedefines.hpp"
@@ -91,7 +93,28 @@ void Team::InitPlayers(boost::intrusive_ptr<Node> fullbodyNode, std::map<Vector3
         kitFilename = "media/objects/players/textures/goalie_kit.png";
       }
       kit = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch(kitFilename);
-      player->Activate(playerNode, fullbodyNode, colorCoords, kit, match->GetAnimCollection());
+      GlbBody *body = UseGlbPlayers() ? GlbBodies::Pick(GetFormationEntry(player->GetID()).role == e_PlayerRole_GK, player->GetID()) : 0;
+      static bool originalKits = getenv("GF_GLB_ORIGINAL_KIT") != 0; // test aid: the models' own kits
+      if (body) {
+        // GLB bodies: recolour the model's own kit with the team colours
+        if (originalKits) {
+          // keep kit from the file: GlbApplyKit ignores it, the textures stay
+        } else if (GetFormationEntry(player->GetID()).role != e_PlayerRole_GK) {
+          std::string variant = "t" + int_to_str(GetID()) + "_field";
+          // hackathon: Baggio wears his name and the 10 on his back (the print is made for the "messi" body)
+          if (playerData->GetLastName() == "Baggio" && GlbBodies::Find("messi")) {
+            body = GlbBodies::Find("messi");
+            variant = "t" + int_to_str(GetID()) + "_baggio";
+          }
+          kit = GlbKit(body, variant, GetTeamData()->GetColor1(), GetTeamData()->GetColor2());
+        } else {
+          Vector3 keeper = GetID() == 0 ? Vector3(70, 175, 80) : Vector3(240, 150, 40);
+          kit = GlbKit(body, "t" + int_to_str(GetID()) + "_gk", keeper, Vector3(30, 30, 34));
+        }
+        player->Activate(body->humanoidNode, body->node, body->colorCoords, kit, match->GetAnimCollection());
+      } else {
+        player->Activate(playerNode, fullbodyNode, colorCoords, kit, match->GetAnimCollection());
+      }
     }
   }
 
@@ -559,6 +582,8 @@ void Team::SetKitNumber(int num) {
   if (kitNumberString.size() < 2) kitNumberString = "0" + kitNumberString;
   std::string kitFilename = GetTeamData()->GetKitUrl() + "_kit_" + kitNumberString + ".png";
   if (!boost::filesystem::exists(kitFilename)) kitFilename = GetID() == 0 ? "media/textures/white.png" : "media/textures/black.png";
+
+  if (UseGlbPlayers()) return; // GLB kits come from the team colours
 
   // new kits on the block!
   boost::intrusive_ptr < Resource<Surface> > newKit = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch(kitFilename);

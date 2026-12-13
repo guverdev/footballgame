@@ -1,0 +1,4 @@
+trunk 0.5974
+upperarm 0.7346
+width 0.9959
+height 1.0271

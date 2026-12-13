@@ -31,7 +31,7 @@ out vec4 stdout0;
 out vec4 stdout1;
 
 vec3 GetWorldPosition(vec2 texCoord, float depth) {
-  vec4 projectedPos = vec4(texCoord.x * 2 - 1, texCoord.y * 2 - 1, depth * 2 - 1, 1.0f);
+  vec4 projectedPos = vec4(texCoord.x * 2.0 - 1.0, texCoord.y * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0f);
   vec4 worldPosition = inverseProjectionViewMatrix * projectedPos;
   worldPosition.xyz /= worldPosition.w;
   return worldPosition.xyz;
@@ -45,7 +45,7 @@ void main(void) {
   texCoord.x /= contextWidth;
   texCoord.y /= contextHeight;
 
-  float depth = texture2D(map_depth, texCoord).x; // non-linear (0 .. 1)
+  float depth = texture(map_depth, texCoord).x; // non-linear (0 .. 1)
 
   vec3 worldPosition = GetWorldPosition(texCoord, depth);
 
@@ -57,7 +57,7 @@ void main(void) {
 
   vec3 lightDir = normalize(lightPosition - worldPosition.xyz);
 
-  vec4 normalshine = texture2D(map_normal, texCoord);
+  vec4 normalshine = texture(map_normal, texCoord);
   vec3 normal = normalize(normalshine.xyz);
 
   float nDotLD = dot(lightDir, normal);
@@ -92,7 +92,7 @@ void main(void) {
   vec3 eyeToFrag = worldPosition.xyz - cameraPosition;
   vec3 refl = reflect(normalize(eyeToFrag), normal);
 
-  vec4 base = texture2D(map_albedo, texCoord);
+  vec4 base = texture(map_albedo, texCoord);
 
   float spec = base.w;
   vec3 specularColor = lightColor;// * 0.2f + base.rgb * 0.8f;
@@ -123,11 +123,11 @@ void main(void) {
     vec4 projectedFrag = lightViewProjectionMatrix * vec4(worldPosition, 1.0f);
     for (int i = 0; i < poisson_size; i++) {
       float lightOccluderDist = textureProj(map_shadow, projectedFrag + (vec4(poisson[i], 0, 0) / 1500.0f) + vec4(0, 0, offset, 0));
-      shaded -= (1.0f - lightOccluderDist) * (1.0f / poisson_size);//0.25f;
+      shaded -= (1.0f - lightOccluderDist) * (1.0f / float(poisson_size));//0.25f;
     }
 
     // nice debug
-    //shaded = pow(texture2D(map_depth, texCoord * 1.1f + vec2(0.05, 0.05)).r, 3.0f) * 3.0f - 0.6f;
+    //shaded = pow(texture(map_depth, texCoord * 1.1f + vec2(0.05, 0.05)).r, 3.0f) * 3.0f - 0.6f;
 
     // how 'seriously' do we take shadows? various options below
     //shaded *= 0.25;

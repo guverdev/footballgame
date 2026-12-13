@@ -125,6 +125,12 @@ namespace blunted {
     if (caption.compare(adaptedCaption) != 0) {
       caption = adaptedCaption;
       std::transform(caption.begin(), caption.end(), caption.begin(), ::toupper);
+      // toupper works byte by byte: the accented letters of UTF-8 (á é í ó ú ñ ü, C3 A0..BE) stay
+      // small without this ("PERú")
+      for (size_t i = 0; i + 1 < caption.size(); i++) {
+        unsigned char lead = (unsigned char)caption[i], next = (unsigned char)caption[i + 1];
+        if (lead == 0xC3 && next >= 0xA0 && next <= 0xBE && next != 0xB7) caption[i + 1] = (char)(next - 0x20);
+      }
       Redraw();
     }
   }

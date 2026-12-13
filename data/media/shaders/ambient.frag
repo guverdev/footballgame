@@ -22,7 +22,7 @@ uniform float contextY;
 
 uniform vec2 cameraClip;
 
-const int SSAO_kernelSize = 32; // don't make larger than this: 32 is hardcoded in source, so no more sample positions exist
+const int SSAO_kernelSize = 32; // don't make larger than this: 32 is hardcoded in source, so no more smp positions exist
 //uniform int SSAO_kernelSize; // won't work until glsl 4.3 or so.
 uniform vec3 SSAO_kernel[SSAO_kernelSize];
 
@@ -62,9 +62,9 @@ float GetEdge(vec2 pos) {
   float depths[9];
   vec3 normals[9];
   for (int i = 0; i < 9; i++) {
-    float depth = texture2D(map_depth, pos + offsets[i] * 0.001).x;
+    float depth = texture(map_depth, pos + offsets[i] * 0.001).x;
     depths[i] = cameraClip.y / (depth - cameraClip.x);
-    normals[i] = texture2D(map_normal, pos + offsets[i] * 0.001).xyz;
+    normals[i] = texture(map_normal, pos + offsets[i] * 0.001).xyz;
   }
 
   vec4 deltas1;
@@ -103,7 +103,7 @@ float GetEdge(vec2 pos) {
 }
 
 vec3 GetWorldPosition(vec2 texCoord, float depth) {
-  vec4 projectedPos = vec4(texCoord.x * 2 - 1, texCoord.y * 2 - 1, depth * 2 - 1, 1.0f);
+  vec4 projectedPos = vec4(texCoord.x * 2.0 - 1.0, texCoord.y * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0f);
   vec4 worldPosition = inverseProjectionViewMatrix * projectedPos;
   worldPosition.xyz /= worldPosition.w;
   return worldPosition.xyz;
@@ -117,16 +117,16 @@ void main(void) {
   texCoord.x /= contextWidth;
   texCoord.y /= contextHeight;
 
-  float depth = texture2D(map_depth, texCoord).x;
+  float depth = texture(map_depth, texCoord).x;
 
   vec3 worldPosition = GetWorldPosition(texCoord, depth);
 
-  vec3 base = texture2D(map_albedo, texCoord).xyz;
+  vec3 base = texture(map_albedo, texCoord).xyz;
 
   float brightness = 0.15f;//0.25f;
 
   // blueish tint + brightness
-  vec3 baseDesaturated = vec3((base.r + base.g + base.b) / 3);
+  vec3 baseDesaturated = vec3((base.r + base.g + base.b) / 3.0);
   base = baseDesaturated * 0.7 + base * 0.3;
   base *= vec3(0.9f, 1.0f, 1.2f) * brightness;
 
@@ -137,27 +137,27 @@ void main(void) {
   vec2 noiseScale = vec2(contextWidth / 4.0f, contextHeight / 4.0f);
   float SSAO_radius = 0.18f;//0.12f;
 
-  vec3 normal = texture2D(map_normal, texCoord).xyz;
+  vec3 normal = texture(map_normal, texCoord).xyz;
   float SSAO = 0.0;
 
   vec3 viewPosition = vec3(viewMatrix * vec4(worldPosition, 1.0f));
   vec3 viewNormal = vec3(viewMatrix * vec4(normal, 0.0f));
 
-  vec3 randomVec = -texture2D(map_noise, texCoord * noiseScale).xyz * 2.0f - 1.0f;
+  vec3 randomVec = -texture(map_noise, texCoord * noiseScale).xyz * 2.0f - 1.0f;
   vec3 tangent = normalize(randomVec - viewNormal * dot(randomVec, viewNormal));
   vec3 bitangent = cross(viewNormal, tangent);
   mat3 tbn = mat3(tangent, bitangent, viewNormal);
 
   for (int i = 0; i < SSAO_kernelSize; ++i) {
 
-    // get sample position in viewspace coords
-    vec3 sample = tbn * SSAO_kernel[i];
-    sample = viewPosition + sample * SSAO_radius;
-    // sample.z darkens in the distance
-    //test += sample / (SSAO_kernelSize * 1.0f);
+    // get smp position in viewspace coords
+    vec3 smp = tbn * SSAO_kernel[i];
+    smp = viewPosition + smp * SSAO_radius;
+    // smp.z darkens in the distance
+    //test += smp / (SSAO_kernelSize * 1.0f);
 
-    // sample position to projection space
-    vec4 offset = projectionMatrix * vec4(sample, 1.0f);
+    // smp position to projection space
+    vec4 offset = projectionMatrix * vec4(smp, 1.0f);
     offset.xy /= offset.w;
     offset.xy = offset.xy * 0.5f + 0.5f;
 
@@ -168,12 +168,12 @@ void main(void) {
     // falloff after radius
     //float rangeCheckFalloff = abs(-viewPosition.z - sampleDepth) < SSAO_radius ? 1.0f : 0.0f;
     float rangeCheckFalloff = clamp((SSAO_radius - abs(-viewPosition.z - sampleDepth) * 0.5f) / SSAO_radius, 0.0f, 1.0f); // gradual falloff version. * 0.4f == don't fall off all too gracefully; pow would be better (but slower!)
-    // if actual fragment's depth is behind sample position, do not count
-    float rangeCheckInside = sampleDepth < -sample.z ? 1.0f : 0.0f;
+    // if actual fragment's depth is behind smp position, do not count
+    float rangeCheckInside = sampleDepth < -smp.z ? 1.0f : 0.0f;
 
     SSAO += rangeCheckFalloff * rangeCheckInside;
   }
-  SSAO /= SSAO_kernelSize * 1.0f;
+  SSAO /= float(SSAO_kernelSize);
   SSAO = 1.0f - SSAO;
   //SSAO = SSAO * 2.0f - 1.0f; // exaggerate effect
   SSAO = SSAO * 1.5f - 0.5f; // exaggerate effect
@@ -184,7 +184,7 @@ void main(void) {
 
   // self-illumination
 
-  vec4 aux = texture2D(map_aux, texCoord.st);
+  vec4 aux = texture(map_aux, texCoord.st);
   float self_illumination = aux.w;
 
   vec3 fragColor = vec3(clamp(base * (1.0 + self_illumination), 0.0, 1.0));

@@ -1,2 +1,13 @@
 *build*/
 .idea/
+
+# HTML5 build (wasm/build.sh): outputs and local copies
+wasm/out/
+wasm/fs/
+wasm/dist/
+wasm/include/
+tools/.venv/
+*.antes-*
+.DS_Store
+tools/.venv*/
+__pycache__/

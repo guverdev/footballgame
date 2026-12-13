@@ -27,6 +27,32 @@ endif(UNIX)
 # SET(CMAKE_C_FLAGS  "${CMAKE_C_FLAGS} -fPIC -O3 -g")
 
 # Find required libraries
+if(EMSCRIPTEN)
+  # HTML5 build (wasm/build.sh). SDL2, its add-ons and SQLite come from the Emscripten ports;
+  # Boost headers from wasm/include (a link to the installed 1.89 headers, nothing else from that
+  # prefix) and Boost.Thread / Filesystem / Atomic are compiled from wasm/boost_src.
+  set(EM_COMMON "-pthread -sUSE_SDL=2 -sUSE_SDL_IMAGE=2 -sUSE_SDL_TTF=2 -sUSE_SDL_GFX=2 -sUSE_SQLITE3=1 -sSDL2_IMAGE_FORMATS=['png','jpg']")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${EM_COMMON} -O2 -fexceptions -Wno-deprecated-declarations -DBOOST_THREAD_POSIX -DBOOST_NO_CXX98_FUNCTION_BASE -DBOOST_FILESYSTEM_NO_CXX20_ATOMIC_REF")
+  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${EM_COMMON} -O2")
+  include_directories(${PROJECT_SOURCE_DIR}/wasm/include)
+  file(GLOB BOOST_WASM_SOURCES
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/thread/src/pthread/thread.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/thread/src/pthread/once.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/thread/src/future.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src/codecvt_error_category.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src/directory.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src/exception.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src/operations.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src/path.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src/path_traits.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src/portability.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src/unique_path.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src/utf8_codecvt_facet.cpp
+       ${PROJECT_SOURCE_DIR}/wasm/boost_src/atomic/src/lock_pool.cpp)
+  add_library(boostwasm ${BOOST_WASM_SOURCES})
+  target_compile_definitions(boostwasm PRIVATE BOOST_THREAD_BUILD_LIB BOOST_FILESYSTEM_SOURCE BOOST_FILESYSTEM_STATIC_LINK BOOST_ATOMIC_SOURCE BOOST_ATOMIC_STATIC_LINK)
+  target_include_directories(boostwasm PRIVATE ${PROJECT_SOURCE_DIR}/wasm/boost_src/filesystem/src ${PROJECT_SOURCE_DIR}/wasm/boost_src/atomic/src ${PROJECT_SOURCE_DIR}/wasm/boost_src/thread/src)
+else()
 FIND_PACKAGE(OpenGL REQUIRED)
 include_directories(${OPENGL_INCLUDE_DIR})
 
@@ -42,7 +68,7 @@ include_directories(${SDL2_TTF_DIRS})
 FIND_PACKAGE(SDL2_gfx REQUIRED)
 include_directories(${SDL2_GFX_DIRS})
 
-FIND_PACKAGE(Boost REQUIRED COMPONENTS system thread filesystem)
+FIND_PACKAGE(Boost REQUIRED COMPONENTS thread filesystem)
 include_directories(${Boost_INCLUDE_DIR})
 
 FIND_PACKAGE(OpenAL REQUIRED)
@@ -50,6 +76,8 @@ include_directories(${OPENAL_INCLUDE_DIR})
 
 FIND_PACKAGE(SQLite3 REQUIRED)
 include_directories(${SQLite3_INCLUDE_DIRS})
+
+endif()
 
 include_directories(${PROJECT_SOURCE_DIR}/src)
 
@@ -97,10 +125,27 @@ add_library(hidlib ${HID_SOURCES} ${HID_HEADERS})
 add_library(menulib ${MENU_SOURCES} ${MENU_HEADERS})
 add_library(datalib ${DATA_SOURCES} ${DATA_HEADERS})
 
+if(EMSCRIPTEN)
+  set(LIBRARIES gamelib hidlib menulib datalib leaguelib blunted2 boostwasm openal)
+else()
 set(LIBRARIES gamelib hidlib menulib datalib leaguelib blunted2
-   Boost::filesystem Boost::system Boost::thread SQLite::SQLite3
+   Boost::filesystem Boost::thread SQLite::SQLite3
    ${SDL2_IMAGE_LIBRARIES} ${SDL2_TTF_LIBRARIES} ${SDL2_GFX_LIBRARIES}
    ${SDL2_LIBRARIES} ${OPENAL_LIBRARY} dl m ${OPENGL_LIBRARIES})
+endif()
 
 add_executable(gameplayfootball WIN32 ${CORE_SOURCES} ${CORE_HEADERS})
+if(APPLE)
+  # main.cpp turns off the press-and-hold accent picker for this process
+  list(APPEND LIBRARIES "-framework CoreFoundation")
+endif()
 target_link_libraries(gameplayfootball ${LIBRARIES})
+if(EMSCRIPTEN)
+  # The game thread, its workers and audio run as pthreads; the browser's main thread renders.
+  set_target_properties(gameplayfootball PROPERTIES SUFFIX ".js" LINK_FLAGS
+      "${EM_COMMON} -O2 -fexceptions -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sFULL_ES3=1 -sGL_ENABLE_GET_PROC_ADDRESS=1 \
+       -sPTHREAD_POOL_SIZE=28 -sINITIAL_MEMORY=768MB -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=2GB \
+       -sSTACK_SIZE=4MB -sDEFAULT_PTHREAD_STACK_SIZE=4MB -sEXIT_RUNTIME=0 -sENVIRONMENT=web,worker \
+       -sEXPORTED_RUNTIME_METHODS=['ENV','AL'] --profiling-funcs --preload-file ${PROJECT_SOURCE_DIR}/wasm/fs@/")
+endif()
+

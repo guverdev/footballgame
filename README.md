@@ -1,266 +1,135 @@
+## Gameplay Football
+Football game, a fork of discontinued [GameplayFootball](https://github.com/BazkieBumpercar/GameplayFootball) written by [Bastiaan Konings Schuiling](http://www.properlydecent.com/).
 
-# ⚽ FootballGame
+In 2019, Google Brain team picked up a game and created a Reinforcement Learning environment based on it - [Google Research Football](https://github.com/google-research/football). They made some improvements to the game, updated the libraries, but threw away everything (e.g. menus, audio effects, etc.) that was not necessary for their task.
 
-![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
-![Language](https://img.shields.io/badge/Language-C++-00599C?logo=cplusplus&logoColor=white)
-![CMake](https://img.shields.io/badge/Build-CMake-064F8C?logo=cmake)
-![OpenGL](https://img.shields.io/badge/Graphics-OpenGL-5586A4?logo=opengl)
-![Status](https://img.shields.io/badge/Status-In%20Development-orange)
-![Developer](https://img.shields.io/badge/Developer-guverdev-181717?logo=github)
+The goal of this repository is to update the existing code, based on Google Brain's changes (see `google_brain` branch) and other forks, and make it compiling and running on as many platforms as possible. PRs are always welcome.  
 
-## 📖 About the Project
+## Building from source
 
-**FootballGame** is an open-source 3D football game based on
-the original Gameplay Football project.
-
-The project focuses on modernizing and extending an existing
-football game engine, improving gameplay mechanics, graphics,
-performance, and compatibility with modern Linux distributions.
-
-Developed as part of a hackathon project, FootballGame aims
-to provide an enjoyable and extensible football simulation
-experience while exploring game development with C++.
-
-## 🎯 Project Objectives
-
-- Modernize the existing football game engine.
-- Improve gameplay mechanics and player interactions.
-- Optimize graphics rendering and performance.
-- Improve compatibility with modern Linux distributions.
-- Enhance the user interface and gaming experience.
-- Explore artificial intelligence for football simulation.
-- Maintain a modular and extensible codebase.
-
-## 🛠️ Technology Stack
-
-| Technology | Purpose |
-|------------|---------|
-| C++ | Core game engine |
-| CMake | Build system |
-| OpenGL | 3D graphics rendering |
-| SDL2 | Window management and input |
-| SDL2 Image | Image processing |
-| SDL2 TTF | Font rendering |
-| SDL2 GFX | Graphics utilities |
-| OpenAL | Audio engine |
-| Boost | C++ utilities |
-| SQLite | Local data management |
-| Git | Version control |
-
-## 🐧 Building on Linux
-
-Linux is the primary development platform for FootballGame.
-
-### Prerequisites
-
-Make sure your system has the required development tools
-and libraries installed.
-
-### Arch Linux / CachyOS
-
-Install the main dependencies:
-
+### Linux
+Install required dependencies: 
 ```bash
-sudo pacman -S --needed base-devel git cmake \
-sdl2-compat sdl2_image sdl2_ttf sdl2_gfx \
-openal boost boost-libs mesa libglvnd \
-mesa-utils sqlite
+sudo apt-get install git cmake build-essential libgl1-mesa-dev libsdl2-dev \
+libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev libopenal-dev libboost-all-dev \
+libdirectfb-dev libst-dev mesa-utils xvfb x11vnc libsqlite3-dev
 ```
 
-Additional legacy dependencies may be required depending
-on the game engine configuration and system environment.
-
-### Ubuntu / Debian
-
-Install the required dependencies:
-
+Run the following commands:
 ```bash
-sudo apt update
+# Clone the repository
+git clone https://github.com/vi3itor/GameplayFootball.git
+cd GameplayFootball
 
-sudo apt install git cmake build-essential \
-libgl1-mesa-dev libsdl2-dev \
-libsdl2-image-dev libsdl2-ttf-dev \
-libsdl2-gfx-dev libopenal-dev \
-libboost-all-dev libdirectfb-dev \
-libst-dev mesa-utils xvfb x11vnc \
-libsqlite3-dev
-```
+# Copy the contents of `data` directory into `build`
+cp -R data/. build
 
-## 📥 Installation
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/guverdev/footballgame.git
-cd footballgame
-```
-
-Alternatively, using SSH:
-
-```bash
-git clone git@github.com:guverdev/footballgame.git
-cd footballgame
-```
-
-### 2. Prepare the build directory
-
-```bash
-mkdir -p build
-cp -R data/. build/
-```
-
-### 3. Configure the project
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-```
-
-### 4. Compile the game
-
-```bash
-cmake --build build --parallel
-```
-
-### 5. Run FootballGame
-
-```bash
+# Go to `build` directory
 cd build
+# Generate Makefile
+cmake ..
+# Compile the game
+make -j$(nproc)
+```
+
+Run the game:
+```bash
 ./gameplayfootball
 ```
 
-Enjoy the game!
+### MacOS (Work in Progress)
+**Important**: Currently, the game can be compiled on Mac OS, but it is not running yet, because rendering must be done on the Main Thread.
 
-## 📂 Project Structure
-
-```text
-footballgame/
-├── CMakeModules/       # Custom CMake modules
-├── data/               # Game assets and resources
-├── src/                # Game engine source code
-├── tools/              # Development utilities
-├── build/              # Generated build files
-├── CMakeLists.txt      # Main build configuration
-├── sources.cmake       # Source file configuration
-├── .gitignore          # Git ignore rules
-├── LICENSE             # Project license
-└── README.md           # Project documentation
+To install required dependencies you need [`brew`](https://brew.sh/) which can be installed in Terminal by running:
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install.sh)"
 ```
 
-## 💻 Development
-
-To compile the project in Debug mode:
-
 ```bash
-cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-debug --parallel
-cp -R data/. build-debug/
-```
+# Install dependencies
+brew install git cmake sdl2 sdl2_image sdl2_ttf sdl2_gfx boost openal-soft
+# Navigate to the directory where you want to put the repository
+cd ~
+# Clone the repository
+git clone https://github.com/vi3itor/GameplayFootball.git
+cd GameplayFootball
+# Copy the contents of `data` directory into `build`
+cp -R data/. build
 
-Run the Debug version:
+# Go to `build` directory
+cd build
+# Generate Makefile
+cmake ..
+# Compile the game
+make -j$(nproc)
 
-```bash
-cd build-debug
+# Run the game (Currently is not working)
 ./gameplayfootball
 ```
 
-## 🚀 Roadmap
 
-- [ ] Modernize the game engine.
-- [ ] Improve Linux compatibility.
-- [ ] Optimize CPU and GPU performance.
-- [ ] Redesign the main menu.
-- [ ] Improve player animations.
-- [ ] Enhance ball physics.
-- [ ] Improve football AI.
-- [ ] Improve keyboard and controller support.
-- [ ] Add new teams and stadiums.
-- [ ] Implement additional game modes.
-- [ ] Improve audio and visual effects.
-- [ ] Create distributable Linux packages.
 
-## 🖥️ Platform Support
+### Windows (Work in Progress)
 
-| Platform | Status |
-|----------|--------|
-| Linux | Primary development platform |
-| Arch Linux / CachyOS | Development target |
-| Ubuntu / Debian | Intended compatibility |
-| Windows | Future consideration |
-| macOS | Future consideration |
+Download and install:
+- [Visual Studio 2019](https://visualstudio.microsoft.com/downloads/),
+- [Git](https://git-scm.com/download/win),
+- [CMake](https://cmake.org/download/) (make sure to add it to the system PATH).
 
-## 🤝 Contributing
+Install [`vcpkg`](https://github.com/microsoft/vcpkg) as explained in [Quick Start Guide](https://github.com/microsoft/vcpkg#quick-start-windows) or simply:
+create a directory, e.g. `C:\dev`, open Command Prompt and run the following commands: 
+```bat
+% Navigate to the created directory
+cd C:\dev
 
-Contributions, suggestions, and bug reports are welcome.
+% Clone vckpg
+git clone https://github.com/microsoft/vcpkg
 
-1. Fork this repository.
-2. Create a feature branch.
-3. Implement your changes.
-4. Commit your changes.
-5. Push your branch.
-6. Open a pull request.
-
-```bash
-git switch -c feature/new-feature
-
-git add .
-git commit -m "feat: implement new feature"
-
-git push -u origin feature/new-feature
+% Run installation script
+.\vcpkg\bootstrap-vcpkg.bat
+```
+Install required dependencies (all triplets **must be `x86-windows`**):
+```bat 
+.\vcpkg.exe install --triplet x86-windows boost:x86-windows sdl2 sdl2-image[libjpeg-turbo] sdl2-ttf sdl2-gfx opengl openal-soft
 ```
 
-## 🐛 Bug Reports
+```bat
+% Navigate to the directory where you want to put the repository
+cd C:\dev
 
-If you encounter any issues, please open an issue describing:
+% Clone repository
+git clone https://github.com/vi3itor/GameplayFootball.git 
+cd GameplayFootball
 
-- Your operating system.
-- Hardware specifications.
-- Steps to reproduce the problem.
-- Expected behavior.
-- Actual behavior.
-- Relevant error messages or logs.
+% Switch to windows branch
+git switch windows
 
-[Report an issue](https://github.com/guverdev/footballgame/issues)
 
-## 📜 License
+% Copy the contents of `data` directory into `build\Debug` or (and) `build\Release`
+xcopy /e /i data build\Debug
+xcopy /e /i data build\Release
+```
+Go to `build` directory and generate `cmake` files. Make sure that you correctly set the directory for `vcpkg` (in our case it is installed into `C:\dev\vcpkg`):
+```bat
+cd build
 
-This project preserves the licensing terms of its upstream
-codebase.
+cmake .. -DCMAKE_GENERATOR_PLATFORM=Win32 -DCMAKE_TOOLCHAIN_FILE=C:/dev/vcpkg/scripts/buildsystems/vcpkg.cmake -DCMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=TRUE  
+```
+To build `Release` version:
+```bat
+cmake --build . --parallel --config Release
+```
+For `Debug` version:
+```bat
+cmake --build . --parallel --config Debug
+```
 
-See the [LICENSE](LICENSE) file for more information.
+That's it! Run `gameplayfootball.exe` inside `build\Release` directory (or inside `build\Debug` for `Debug` version)
 
-## 🙏 Acknowledgments
 
-FootballGame builds upon the work of the open-source
-community and the following projects:
+## Problems? 
+If you have any problems please open an issue. 
 
-- [Original Gameplay Football](https://github.com/BazkieBumpercar/GameplayFootball)
-  — Created by Bastiaan Konings Schuiling.
 
-- [GameplayFootball by vi3itor](https://github.com/vi3itor/GameplayFootball)
-  — Community continuation of the original project.
-
-- [Google Research Football](https://github.com/google-research/football)
-  — Football simulation and reinforcement learning environment
-  developed by Google Research.
-
-Special thanks to the original developers and contributors
-who made this project possible.
-
-## 👨‍💻 Developer
-
-**guverdev**
-
-Software Development | Game Development | Artificial Intelligence
-
-- GitHub: [@guverdev](https://github.com/guverdev)
-- Repository: [FootballGame](https://github.com/guverdev/footballgame)
-
----
-
-<p align="center">
-  <strong>⚽ Built with passion for football and technology.</strong>
-</p>
-
-<p align="center">
-  Developed on Linux 🐧
-</p>
+### Donate
+If you want to thank Bastiaan for his great work, consider a donation to his Bitcoin address 1JHnTe2QQj8RL281fXFiyvK9igj2VhPh2t

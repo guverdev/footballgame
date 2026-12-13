@@ -219,6 +219,13 @@ namespace blunted {
     }
   }
 
+  void Gui2WindowManager::SetBlackoutColour(const Vector3 &colour) {
+    int contextW, contextH, bpp;
+    scene2D->GetContextSize(contextW, contextH, bpp);
+    blackoutBackground->DrawRectangle(0, 0, contextW, contextH, colour, 255);
+    blackoutBackground->OnChange();
+  }
+
   void Gui2WindowManager::MarkForDeletion(Gui2View *view) {
     pendingDelete.push_back(view);
   }

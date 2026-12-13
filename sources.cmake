@@ -419,6 +419,9 @@ set(GAME_HEADERS
    src/onthepitch/AIsupport/mentalimage.hpp
    src/onthepitch/teamAIcontroller.hpp
    src/onthepitch/proceduralpitch.hpp
+   src/onthepitch/stadiumfx.hpp
+   src/onthepitch/hackathon.hpp
+   src/onthepitch/glbkit.hpp
 )
 
 set(GAME_SOURCES
@@ -448,6 +451,9 @@ set(GAME_SOURCES
    src/onthepitch/AIsupport/mentalimage.cpp
    src/onthepitch/AIsupport/AIfunctions.cpp
    src/onthepitch/proceduralpitch.cpp
+   src/onthepitch/stadiumfx.cpp
+   src/onthepitch/hackathon.cpp
+   src/onthepitch/glbkit.cpp
    src/onthepitch/team.cpp
    src/onthepitch/teamAIcontroller.cpp
 )

@@ -103,6 +103,44 @@ Uint32 GetPitchDiffuseColor(SDL_Surface *pitchSurf, float xCoord, float yCoord) 
   g += ((perlinNoiseG * perlinNoiseMultiplier) + (randomNoise * randomNoiseMultiplier)) * 40.0f;
   b += ((perlinNoiseB * perlinNoiseMultiplier) + (randomNoise * randomNoiseMultiplier)) * 40.0f;
 
+  // Football Lab look: mowing stripes in the colour itself (not only in the
+  // normal map), large-scale patches and wear where play concentrates.
+  {
+    float stripeWidth = (pitchHalfW * 2.0f) / 18.0f;
+    float stripePos = (xCoord + pitchHalfW) / stripeWidth;
+    float stripeFrac = stripePos - std::floor(stripePos);
+    float stripeSign = (int(std::floor(stripePos)) % 2 == 0) ? 1.0f : -1.0f;
+    float edge = clamp(std::min(stripeFrac, 1.0f - stripeFrac) / 0.04f, 0.0f, 1.0f); // soft 4 % transition
+    float stripe = stripeSign * (0.5f + 0.5f * edge);
+    if (fabs(xCoord) > pitchHalfW + 1.5f || fabs(yCoord) > pitchHalfH + 1.5f) stripe *= 0.35f;
+    float stripeStrength = GetConfiguration()->GetReal("graphics_pitchstripes", 0.075f);
+    r *= 1.0f + stripe * stripeStrength;
+    g *= 1.0f + stripe * stripeStrength * 1.1f;
+    b *= 1.0f + stripe * stripeStrength;
+
+    // macro patches: sample the noise texture again at a much larger scale
+    float macX = std::fmod(((xCoord / pitchFullHalfW) * 0.5f + 0.5f) * perlinTexW * 0.23f + 311.0f, (float)perlinTexW - 1);
+    float macY = std::fmod(((yCoord / pitchFullHalfH) * 0.5f + 0.5f) * perlinTexH * 0.23f + 97.0f, (float)perlinTexH - 1);
+    float macro = BilinearSample(perlinTex, macX, macY, perlinTexW, perlinTexH); // 0.2 .. 0.8
+    float macroMul = 0.90f + (macro - 0.2f) / 0.6f * 0.16f;
+    r *= macroMul; g *= macroMul; b *= macroMul;
+
+    // wear: goal mouths, penalty spots, centre circle
+    float ax = fabs(xCoord);
+    float goalMouthX = ax - (pitchHalfW - 2.2f);
+    float wear = std::exp(-(goalMouthX * goalMouthX + (yCoord * 0.55f) * (yCoord * 0.55f)) / 7.0f);
+    float penX = ax - (pitchHalfW - 11.0f);
+    wear += 0.55f * std::exp(-(penX * penX + yCoord * yCoord) / 1.4f);
+    wear += 0.30f * std::exp(-(xCoord * xCoord + yCoord * yCoord) / 4.5f);
+    float keeperX = ax - (pitchHalfW - 0.8f);
+    wear += 0.45f * std::exp(-(keeperX * keeperX * 4.0f + yCoord * yCoord * 0.35f) / 3.0f); // keeper's line
+    float wearAmount = clamp(wear * (0.45f + 0.9f * (macro - 0.2f)), 0.0f, 0.7f);
+    float mudR = 104.0f * macroMul, mudG = 88.0f * macroMul, mudB = 58.0f * macroMul;
+    r = r * (1.0f - wearAmount) + mudR * wearAmount;
+    g = g * (1.0f - wearAmount) + mudG * wearAmount;
+    b = b * (1.0f - wearAmount) + mudB * wearAmount;
+  }
+
   // fake ambient occlusion
   Vector3 lightPos = Vector3(0, 0, 0);
   float darkness = 1.0f - std::pow(clamp((lightPos - Vector3(xCoord / pitchHalfW, yCoord / pitchHalfH, 0)).GetLength() * 0.7f, 0.0, 1.0), 1.5f) * 0.18f;

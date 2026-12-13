@@ -48,6 +48,12 @@ Gui2ScoreBoard::Gui2ScoreBoard(Gui2WindowManager *windowManager, Match *match) :
   this->AddView(bg);
   bg->Show();
 
+  // hackathon: the score board is presented by PJG System
+  Gui2Image *sponsor = new Gui2Image(windowManager, "image_scoreboard_sponsor", xOffset[8] + 1.6f, 0, 18.6f, height_percent);
+  sponsor->LoadImage("media/menu/hackathon/marcador_por.png");
+  this->AddView(sponsor);
+  sponsor->Show();
+
   leagueLogo = new Gui2Image(windowManager, "game_scoreboard_leaguelogo", xOffset[0], 0, height_percent / windowManager->GetAspectRatio(), height_percent);
   this->AddView(leagueLogo);
   leagueLogo->LoadImage("media/menu/league.png"); // todo: actual league picca

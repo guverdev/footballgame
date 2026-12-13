@@ -1,0 +1,3820 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5fa1eb1..82b413e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -42,7 +42,7 @@ include_directories(${SDL2_TTF_DIRS})
+ FIND_PACKAGE(SDL2_gfx REQUIRED)
+ include_directories(${SDL2_GFX_DIRS})
+ 
+-FIND_PACKAGE(Boost REQUIRED COMPONENTS system thread filesystem)
++FIND_PACKAGE(Boost REQUIRED COMPONENTS thread filesystem)
+ include_directories(${Boost_INCLUDE_DIR})
+ 
+ FIND_PACKAGE(OpenAL REQUIRED)
+@@ -98,7 +98,7 @@ add_library(menulib ${MENU_SOURCES} ${MENU_HEADERS})
+ add_library(datalib ${DATA_SOURCES} ${DATA_HEADERS})
+ 
+ set(LIBRARIES gamelib hidlib menulib datalib leaguelib blunted2
+-   Boost::filesystem Boost::system Boost::thread SQLite::SQLite3
++   Boost::filesystem Boost::thread SQLite::SQLite3
+    ${SDL2_IMAGE_LIBRARIES} ${SDL2_TTF_LIBRARIES} ${SDL2_GFX_LIBRARIES}
+    ${SDL2_LIBRARIES} ${OPENAL_LIBRARY} dl m ${OPENGL_LIBRARIES})
+ 
+diff --git a/data/media/shaders/ambient.frag b/data/media/shaders/ambient.frag
+index c3fac4b..526e1a9 100755
+--- a/data/media/shaders/ambient.frag
++++ b/data/media/shaders/ambient.frag
+@@ -62,9 +62,9 @@ float GetEdge(vec2 pos) {
+   float depths[9];
+   vec3 normals[9];
+   for (int i = 0; i < 9; i++) {
+-    float depth = texture2D(map_depth, pos + offsets[i] * 0.001).x;
++    float depth = texture(map_depth, pos + offsets[i] * 0.001).x;
+     depths[i] = cameraClip.y / (depth - cameraClip.x);
+-    normals[i] = texture2D(map_normal, pos + offsets[i] * 0.001).xyz;
++    normals[i] = texture(map_normal, pos + offsets[i] * 0.001).xyz;
+   }
+ 
+   vec4 deltas1;
+@@ -117,11 +117,11 @@ void main(void) {
+   texCoord.x /= contextWidth;
+   texCoord.y /= contextHeight;
+ 
+-  float depth = texture2D(map_depth, texCoord).x;
++  float depth = texture(map_depth, texCoord).x;
+ 
+   vec3 worldPosition = GetWorldPosition(texCoord, depth);
+ 
+-  vec3 base = texture2D(map_albedo, texCoord).xyz;
++  vec3 base = texture(map_albedo, texCoord).xyz;
+ 
+   float brightness = 0.15f;//0.25f;
+ 
+@@ -137,13 +137,13 @@ void main(void) {
+   vec2 noiseScale = vec2(contextWidth / 4.0f, contextHeight / 4.0f);
+   float SSAO_radius = 0.18f;//0.12f;
+ 
+-  vec3 normal = texture2D(map_normal, texCoord).xyz;
++  vec3 normal = texture(map_normal, texCoord).xyz;
+   float SSAO = 0.0;
+ 
+   vec3 viewPosition = vec3(viewMatrix * vec4(worldPosition, 1.0f));
+   vec3 viewNormal = vec3(viewMatrix * vec4(normal, 0.0f));
+ 
+-  vec3 randomVec = -texture2D(map_noise, texCoord * noiseScale).xyz * 2.0f - 1.0f;
++  vec3 randomVec = -texture(map_noise, texCoord * noiseScale).xyz * 2.0f - 1.0f;
+   vec3 tangent = normalize(randomVec - viewNormal * dot(randomVec, viewNormal));
+   vec3 bitangent = cross(viewNormal, tangent);
+   mat3 tbn = mat3(tangent, bitangent, viewNormal);
+@@ -184,7 +184,7 @@ void main(void) {
+ 
+   // self-illumination
+ 
+-  vec4 aux = texture2D(map_aux, texCoord.st);
++  vec4 aux = texture(map_aux, texCoord.st);
+   float self_illumination = aux.w;
+ 
+   vec3 fragColor = vec3(clamp(base * (1.0 + self_illumination), 0.0, 1.0));
+diff --git a/data/media/shaders/lighting.frag b/data/media/shaders/lighting.frag
+index b1d8909..03fb967 100755
+--- a/data/media/shaders/lighting.frag
++++ b/data/media/shaders/lighting.frag
+@@ -45,7 +45,7 @@ void main(void) {
+   texCoord.x /= contextWidth;
+   texCoord.y /= contextHeight;
+ 
+-  float depth = texture2D(map_depth, texCoord).x; // non-linear (0 .. 1)
++  float depth = texture(map_depth, texCoord).x; // non-linear (0 .. 1)
+ 
+   vec3 worldPosition = GetWorldPosition(texCoord, depth);
+ 
+@@ -57,7 +57,7 @@ void main(void) {
+ 
+   vec3 lightDir = normalize(lightPosition - worldPosition.xyz);
+ 
+-  vec4 normalshine = texture2D(map_normal, texCoord);
++  vec4 normalshine = texture(map_normal, texCoord);
+   vec3 normal = normalize(normalshine.xyz);
+ 
+   float nDotLD = dot(lightDir, normal);
+@@ -92,7 +92,7 @@ void main(void) {
+   vec3 eyeToFrag = worldPosition.xyz - cameraPosition;
+   vec3 refl = reflect(normalize(eyeToFrag), normal);
+ 
+-  vec4 base = texture2D(map_albedo, texCoord);
++  vec4 base = texture(map_albedo, texCoord);
+ 
+   float spec = base.w;
+   vec3 specularColor = lightColor;// * 0.2f + base.rgb * 0.8f;
+@@ -127,7 +127,7 @@ void main(void) {
+     }
+ 
+     // nice debug
+-    //shaded = pow(texture2D(map_depth, texCoord * 1.1f + vec2(0.05, 0.05)).r, 3.0f) * 3.0f - 0.6f;
++    //shaded = pow(texture(map_depth, texCoord * 1.1f + vec2(0.05, 0.05)).r, 3.0f) * 3.0f - 0.6f;
+ 
+     // how 'seriously' do we take shadows? various options below
+     //shaded *= 0.25;
+diff --git a/data/media/shaders/postprocess.frag b/data/media/shaders/postprocess.frag
+index 2972549..3b0c2eb 100755
+--- a/data/media/shaders/postprocess.frag
++++ b/data/media/shaders/postprocess.frag
+@@ -59,18 +59,18 @@ void main(void) {
+   texCoord.x /= contextWidth;
+   texCoord.y /= contextHeight;
+ 
+-  vec4 accum = texture2D(map_accumulation, texCoord);
++  vec4 accum = texture(map_accumulation, texCoord);
+   vec3 base = accum.rgb;
+ 
+-  vec4 modifier = texture2D(map_modifier, texCoord);
++  vec4 modifier = texture(map_modifier, texCoord);
+ 
+   // edge blur
+   if (modifier.r > 0.0) {
+     vec3 smoothPixel = vec3(0);
+-    smoothPixel += texture2D(map_accumulation, texCoord + vec2(0, 1 / contextHeight)).xyz;
+-    smoothPixel += texture2D(map_accumulation, texCoord + vec2(1 / contextWidth, 0)).xyz;
+-    smoothPixel += texture2D(map_accumulation, texCoord + vec2(0, -1 / contextHeight)).xyz;
+-    smoothPixel += texture2D(map_accumulation, texCoord + vec2(-1 / contextWidth, 0)).xyz;
++    smoothPixel += texture(map_accumulation, texCoord + vec2(0, 1 / contextHeight)).xyz;
++    smoothPixel += texture(map_accumulation, texCoord + vec2(1 / contextWidth, 0)).xyz;
++    smoothPixel += texture(map_accumulation, texCoord + vec2(0, -1 / contextHeight)).xyz;
++    smoothPixel += texture(map_accumulation, texCoord + vec2(-1 / contextWidth, 0)).xyz;
+     smoothPixel *= 0.25;
+     base = base * (1.0 - modifier.r) + smoothPixel * modifier.r;
+     //base = base * (1.0 - modifier.r) + vec3(0, 0, 0) * modifier.r * 0.5 + smoothPixel * modifier.r * 0.5; // cartooney effect
+@@ -82,7 +82,7 @@ void main(void) {
+ 
+   int SSAO_blurSize = 4;
+ 
+-  float SSAO = 0.0f; // texture2D(map_modifier, texCoord).g;
++  float SSAO = 0.0f; // texture(map_modifier, texCoord).g;
+ 
+   vec2 texelSize = 1.0f / vec2(textureSize(map_modifier, 0));
+   vec2 hlim = vec2(float(-SSAO_blurSize) * 0.5f + 0.5f);
+@@ -101,7 +101,7 @@ void main(void) {
+ 
+   // fog
+ 
+-  float depth = texture2D(map_depth, texCoord).x;
++  float depth = texture(map_depth, texCoord).x;
+ 
+   // convert from non-linear to linear
+   float fragDepth = cameraClip.y / (depth - cameraClip.x);
+@@ -109,16 +109,20 @@ void main(void) {
+ //  vec3 fogColor = vec3(0.84, 0.98, 1.0);
+ //  vec3 fogColor = vec3(1.0, 0.9, 0.86);
+ //  vec3 fogColor = vec3(0.85, 0.65, 1.0);
+-  vec3 fogColor = vec3(0.85, 0.85, 0.9);
++  // Football Lab look: thinner, bluish haze and a sky gradient instead of a flat grey fill
++  vec3 fogColor = vec3(0.74, 0.81, 0.90);
+ 
+-  float fogFactor = clamp(fragDepth * 0.01f * (1.0f - fogScale) - 0.16f * fogScale, 0.0f, 0.25f);
++  float fogFactor = clamp(fragDepth * 0.01f * (1.0f - fogScale) - 0.16f * fogScale, 0.0f, 0.12f);
+ 
+   fragColor = fragColor * (1.0f - fogFactor) + fogColor * fogFactor;
+-  if (depth > 0.999f) fragColor = fogColor; // fill 'background'/sky
++  if (depth > 0.999f) {
++    float skyT = clamp((texCoord.y - 0.35f) * 1.8f, 0.0f, 1.0f);
++    fragColor = mix(vec3(0.80, 0.86, 0.92), vec3(0.36, 0.54, 0.80), skyT);
++  }
+ 
+   float brightness = 1.0f;
+   float contrastBias = 0.3f;//0.1f; // 0 == normal .. 1 == 'fake hdri'
+-  float saturation = 0.95f * (0.4f + SSAO * 0.6f); // SSAO shadows are less saturated
++  float saturation = 1.05f * (0.4f + SSAO * 0.6f); // SSAO shadows are less saturated
+ 
+   // now happens automagically because of glEnable(GL_FRAMEBUFFER_SRGB)
+ /*
+diff --git a/data/media/shaders/simple.frag b/data/media/shaders/simple.frag
+index 6e3b6f5..f4a5ae1 100755
+--- a/data/media/shaders/simple.frag
++++ b/data/media/shaders/simple.frag
+@@ -23,23 +23,23 @@ out vec4 stdout2;
+ 
+ void main(void) {
+ 
+-  vec4 base = texture2D(map_albedo, frag_texcoord.st);
++  vec4 base = texture(map_albedo, frag_texcoord.st);
+   if (base.a < 0.12) discard;
+   vec3 bump;
+   if (materialbools.x == 1.0f) {
+-    bump = normalize(texture2D(map_normal, frag_texcoord.st).xyz * 2.0 - 1.0);
++    bump = normalize(texture(map_normal, frag_texcoord.st).xyz * 2.0 - 1.0);
+   } else {
+     bump = vec3(0, 0, 1);
+   }
+   float spec;
+   if (materialbools.y == 1.0f) {
+-    spec = texture2D(map_specular, frag_texcoord.st).x * materialparams.y;
++    spec = texture(map_specular, frag_texcoord.st).x * materialparams.y;
+   } else {
+     spec = materialparams.y;
+   }
+   float illumination;
+   if (materialbools.z == 1.0f) {
+-    illumination = texture2D(map_illumination, frag_texcoord.st).x;
++    illumination = texture(map_illumination, frag_texcoord.st).x;
+   } else {
+     illumination = materialparams.z;
+   }
+diff --git a/jugar.sh b/jugar.sh
+new file mode 100755
+index 0000000..208f8f3
+--- /dev/null
++++ b/jugar.sh
+@@ -0,0 +1,3 @@
++#!/bin/bash
++# Launch Gameplay Football from its build folder (needs media/ and databases/ next to the binary).
++cd "$(dirname "$0")/build" && exec ./gameplayfootball "$@"
+diff --git a/plan_de_trabajo.md b/plan_de_trabajo.md
+new file mode 100644
+index 0000000..e2101fc
+--- /dev/null
++++ b/plan_de_trabajo.md
+@@ -0,0 +1,92 @@
++# Plan de trabajo: Gameplay Football + mejoras de Football Lab
++
++## Objetivo y alcance
++Usar Gameplay Football (C++, `~/Downloads/GameplayFootball`) como base de jugabilidad y sumarle lo visual de Football Lab:
++cinemáticas, calidad del pasto, movimiento, tifos, público y publicidad. Debe correr en la Mac del usuario (arm64, macOS 15).
++
++Fuera de alcance por ahora: Windows/Linux (el código queda portable, pero solo se prueba en Mac), modo en línea, editor de equipos.
++
++## Referencias consultadas
++- Código de Gameplay Football: `src/onthepitch/match.cpp` (estadio, tableros, cámara), `src/onthepitch/proceduralpitch.cpp` (pasto procedural), `data/media/objects/stadiums/test/test.ase` (2.856 tiras de público, 23 tableros).
++- Football Lab, copia de captura `~/Downloads/web-con-ia-jmd/readysetgo/fl55/src`: `render/pitch.js` (franjas de corte, ruido macro, desgaste, briznas), `render/crowd.js`, `render/billboards.js`, `game/replay.js`, `game/preview.js` (cinemático, tifo).
++- Memoria del proyecto Football Lab (flujo de partido tipo transmisión: cámara lateral estable, cortes solo en balón parado, celebración con 3 cortes + repetición ≈ 14 s).
++
++## Etapas y actividades
++
++### Etapa 0: Base en Mac
++| ID | Actividad | Entregable | Criterio de aceptación | Estado | Verificación |
++|---|---|---|---|---|---|
++| E0-A1 | Compilar en macOS arm64 | `build/gameplayfootball` | Compila sin errores | ✅ Hecha 13-12 | `make` termina en 100 % |
++| E0-A2 | Ventana y render en el hilo principal | parche `thread.hpp`, `main.cpp`, `graphics_system.cpp` | Abre ventana con OpenGL 4.1 | ✅ Hecha 13-12 | log: «Using OpenGL version 4.1 Metal» |
++| E0-A3 | Shaders compatibles con perfil core | `texture2D` → `texture` | Shaders compilan | ✅ Hecha 13-12 | sin errores de shader en el log |
++| E0-A4 | Arnés de prueba | `GF_QUICKSTART`, `GF_AIONLY`, `GF_SHOT_DIR`, F11 | Captura un partido IA vs IA sin tocar nada | ✅ Hecha 13-12 | capturas del partido en marcha |
++
++| E0-A5 | Cielo y neblina | `postprocess.frag` | Estadio nítido, cielo con degradado | ✅ Hecha 13-12 | Cumple: niebla 25 % → 12 %, cielo azul |
++| E0-A6 | Cierre sin caída en Mac | `SDL_Quit` en el hilo principal | Salir no genera reporte de caída | ✅ Hecha 13-12 | Cumple: sin reporte nuevo tras 2 cierres |
++
++### Etapa 1: Pasto
++| ID | Actividad | Entregable | Criterio de aceptación | Estado | Verificación |
++|---|---|---|---|---|---|
++| E1-A1 | Franjas de corte en el color (no solo en el relieve) | `proceduralpitch.cpp` | Franjas visibles en la cámara de juego | ✅ Hecha 13-12 | Cumple: 18 franjas visibles en capturas de juego y en la toma ancha |
++| E1-A2 | Variación macro y desgaste (áreas chicas, punto penal, círculo central) | idem | Zonas gastadas visibles y suaves, sin parches cuadrados | ✅ Hecha 13-12 | Cumple: desgaste suave en área chica y círculo central |
++| E1-A3 | Más resolución de detalle cerca de la cámara | shader `simple.frag` o textura de detalle | Sin pérdida de fps notable (medir) | ⬜ Pendiente | |
++
++### Etapa 2: Publicidad
++| ID | Actividad | Entregable | Criterio de aceptación | Estado | Verificación |
++|---|---|---|---|---|---|
++| E2-A1 | Vallas LED con los textos de Football Lab (FOOTBALL LAB, JUEGO LIMPIO, VAMOS LOCAL…) | `media/textures/led/` (tools/assets.py) | Se leen en la cámara de juego | ✅ Hecha 13-12 | Cumple: legibles en tomas laterales y de cabecera |
++| E2-A2 | Texto que corre y «¡GOOOOL!» parpadeando 6 s tras un gol | `stadiumfx.cpp` (LedScroller) | El texto se desplaza; en gol cambia | 🔄 En curso | Desplazamiento verificado entre capturas; falta ver un gol en captura |
++| E2-A3 | Anillo LED entre bandejas (`abstractads.png`) | textura nueva, también corre | Coherente con las vallas | ✅ Hecha 13-12 | Cumple: proporción 165:1 medida de la malla, letras sin estirar |
++
++### Etapa 3: Público
++| ID | Actividad | Entregable | Criterio de aceptación | Estado | Verificación |
++|---|---|---|---|---|---|
++| E3-A1 | Hinchas dibujados con máscara de camiseta y colores reales de los equipos | `tools/crowd_gen.py` + `CrowdAnimator` | Personas reconocibles, colores por tribuna | ✅ Hecha 13-12 | Cumple: cabecera local, visitante y laterales mezclados con los colores de la base |
++| E3-A2 | Animación (4 cuadros de espera, más rápidos cerca del arco) | `CrowdAnimator::Update` | Se mueve sin parpadeo | 🔄 En curso | Falta verificar en video o en ráfaga de capturas |
++| E3-A3 | Euforia tras gol (4 cuadros de festejo, solo la hinchada del que anotó) | idem | Se pone de pie y salta en gol | 🔄 En curso | Programado; falta captura de un gol |
++
++### Etapa 4: Tifos
++| ID | Actividad | Entregable | Criterio de aceptación | Estado | Verificación |
++|---|---|---|---|---|---|
++| E4-A1 | Tifo gigante en la tribuna detrás de cada arco | `tools/tifo_gen.py` → `fx.ase` + texturas; `TifoAnimator` en `stadiumfx.cpp` | Visible en la salida y en las tomas de cinemática | ✅ Hecha 13-12 | Cumple: capturas t4, el tifo «AGUANTE RIVAL» sube fila por fila, se sostiene 20 s y baja; lema con color legible aunque el equipo vista de blanco. Tras gol: mismo código, sin captura aún |
++| E4-A2 | Banderas y trapos que se agitan | idem | Movimiento visible | ✅ Hecha 13-12 | Cumple: 6 trapos en la valla de fondo y 2 laterales con ondulación; 7 banderas por fondo que ondean y se bajan mientras está el tifo. Pendiente menor: letrero LED corta la palabra en la unión entre tableros |
++
++### Etapa 5: Cinemáticas
++| ID | Actividad | Entregable | Criterio de aceptación | Estado | Verificación |
++|---|---|---|---|---|---|
++| E5-A1 | Tras gol: cortes de cámara (goleador, hinchada, banco) | cámara cinemática en `match.cpp` | 3 cortes, luego vuelve al juego | ⬜ Pendiente | |
++| E5-A2 | Repetición automática del gol, más lenta y desde otro ángulo | usa el sistema de repetición existente | Se ve la jugada completa | ⬜ Pendiente | |
++| E5-A3 | Balón parado: cámara baja detrás del ejecutor | idem | Tiro libre y córner con toma propia | ⬜ Pendiente | |
++
++### Etapa 6: Movimiento
++| ID | Actividad | Entregable | Criterio de aceptación | Estado | Verificación |
++|---|---|---|---|---|---|
++| E6-A1 | Definir con el usuario qué «movimiento» quiere de Football Lab | decisión | — | ✅ Hecha 13-12 | el usuario da sus `.glb` de ~/Downloads para los jugadores |
++| E6-A2 | `tools/glb2gf.py`: GLB con esqueleto → `fullbody.ase` del motor (pose de reposo del motor, pesos de hueso en colores de vértice, ≤ 8 k triángulos) | `data/media/objects/players/glb/outfield/` | Carga sin aserciones y se deforma con las animaciones del motor | ✅ Hecha 13-12 | Cumple: football_player.glb 186 k → 6 k triángulos; vista previa igual a la pose base del motor; capturas g1/g2 con los 22 jugadores corriendo sin roturas; 300 fps (antes 445). `GF_CLASSIC_PLAYERS=1` vuelve al cuerpo original |
++| E6-A3 | Color de la camiseta del equipo sobre la textura del GLB | `outfield_kit_mask.png` + `src/onthepitch/glbkit.cpp` | Cada equipo con su color | ✅ Hecha 13-12 | Cumple: captura g2, FCB rosado con medias azules, RMD blanco con medias marino; arqueros verde/naranja; árbitro negro |
++| E6-A4 | Variantes por jugador (otros GLB) y arquero propio | `GlbBodies` en `glbkit.cpp`; 5 cuerpos: outfield, messi, neymar, cr7, keeper | Cada jugador con uno de los cuerpos; arquero con el suyo | ✅ Hecha 13-12 | Cumple: captura g3 con cuerpos mezclados y recoloreados; `GF_GLB_BODY=keeper` (g5) muestra el arquero estilizado en todos. Máscara de camiseta automática (k-means). Archivos `<modelo>_body.ase` con nombre único (el gestor indexa por nombre de archivo) |
++
++### Etapa 7: Identidad
++| ID | Actividad | Entregable | Criterio de aceptación | Estado | Verificación |
++|---|---|---|---|---|---|
++| E7-A1 | Equipos y jugadores con nombres propios, no parodias de clubes reales | base de datos | Sin nombres que imiten clubes o jugadores reales | ⏸️ Bloqueada | espera decisión |
++
++## Puntos de control
++- `puntos_de_control/cp0_base_mac.patch` (13-12): base que compila y corre en Mac, más arnés de prueba.
++- `puntos_de_control/cp1_pasto_vallas_publico.patch` (13-12): pasto, vallas LED, anillo, público animado, cielo. Las texturas se regeneran con `tools/.venv/bin/python tools/assets.py all`.
++- `puntos_de_control/cp2_tifos.patch` (13-12): trapos, banderas y tifo animados (`tools/tifo_gen.py`, `TifoAnimator`).
++- `puntos_de_control/cp4_varios_cuerpos.patch` (13-12): cinco cuerpos GLB a la vez.
++- `puntos_de_control/cp3_jugadores_glb.patch` (13-12): jugadores GLB (`tools/glb2gf.py`, venv `tools/.venv-mesh` con Python 3.12 + pymeshlab; `glbkit.cpp`). Regenerar: `tools/.venv-mesh/bin/python tools/glb2gf.py ~/Downloads/football_player.glb --name outfield --tris 6000 && tools/sync_data.sh`.
++
++## Cambios y decisiones
++- 13-12: E6 se resuelve con los `.glb` del usuario. Los trapos y el tifo usan los textos del Football Lab de noviembre.
++- 13-12: el usuario cambió el rumbo: la base es Gameplay Football y se le suma lo de Football Lab (antes se pensó al revés).
++- 13-12: la referencia es el Football Lab original de noviembre (FootballLab_App v5.x), no las copias del hackathon. Se bajó del banco (release coursera-20261208) a una carpeta temporal para consultarlo.
++- 13-12: se agregó `GF_CAM` (cámara fija) al arnés para revisar tribunas y, luego, las cinemáticas.
++
++## Verificación final
++Pendiente.
++
++## Historial de versiones
++- v1 (13-12-2026): plan inicial.
++- v2 (13-12-2026): etapas 1 a 3 casi cerradas.
+diff --git a/sources.cmake b/sources.cmake
+index 7a37d93..73ce1f9 100644
+--- a/sources.cmake
++++ b/sources.cmake
+@@ -419,6 +419,8 @@ set(GAME_HEADERS
+    src/onthepitch/AIsupport/mentalimage.hpp
+    src/onthepitch/teamAIcontroller.hpp
+    src/onthepitch/proceduralpitch.hpp
++   src/onthepitch/stadiumfx.hpp
++   src/onthepitch/glbkit.hpp
+ )
+ 
+ set(GAME_SOURCES
+@@ -448,6 +450,8 @@ set(GAME_SOURCES
+    src/onthepitch/AIsupport/mentalimage.cpp
+    src/onthepitch/AIsupport/AIfunctions.cpp
+    src/onthepitch/proceduralpitch.cpp
++   src/onthepitch/stadiumfx.cpp
++   src/onthepitch/glbkit.cpp
+    src/onthepitch/team.cpp
+    src/onthepitch/teamAIcontroller.cpp
+ )
+diff --git a/src/blunted.cpp b/src/blunted.cpp
+index 99c7083..c337903 100644
+--- a/src/blunted.cpp
++++ b/src/blunted.cpp
+@@ -194,7 +194,12 @@ namespace blunted {
+     EnvironmentManager::GetInstance().Destroy();
+ 
+     TTF_Quit();
++#ifdef __APPLE__
++    // macOS: closing the window must happen on the main thread; main() calls
++    // SDL_Quit() there after the game thread has finished.
++#else
+     SDL_Quit();
++#endif
+ 
+     LogClose();
+   }
+diff --git a/src/gamedefines.cpp b/src/gamedefines.cpp
+index 519bad9..16adf41 100755
+--- a/src/gamedefines.cpp
++++ b/src/gamedefines.cpp
+@@ -9,9 +9,31 @@
+ 
+ #include "main.hpp"
+ 
++#include <boost/filesystem.hpp>
++
+ struct index3 { int index[3]; };
+ 
++bool UseGlbPlayers() {
++  static int use = -1;
++  if (use < 0) {
++    use = (!getenv("GF_CLASSIC_PLAYERS") && boost::filesystem::exists("media/objects/players/glb/outfield/outfield_body.object")) ? 1 : 0;
++  }
++  return use == 1;
++}
++
++std::string FullbodyObjectFile() {
++  return UseGlbPlayers() ? "media/objects/players/glb/outfield/outfield_body.object" : "media/objects/players/fullbody.object";
++}
++
++std::string FullbodyAseFile() {
++  return UseGlbPlayers() ? "media/objects/players/glb/outfield/outfield_body.ase" : "media/objects/players/models/fullbody.ase";
++}
++
+ void GetVertexColors(std::map<Vector3, Vector3> &colorCoords) {
++  GetVertexColors(colorCoords, FullbodyAseFile());
++}
++
++void GetVertexColors(std::map<Vector3, Vector3> &colorCoords, const std::string &filename) {
+ 
+   if (Verbose()) printf("loading vertex colors.. ");
+ 
+@@ -23,7 +45,6 @@ void GetVertexColors(std::map<Vector3, Vector3> &colorCoords) {
+   char line[32767];
+   std::ifstream file;
+ 
+-  std::string filename = "media/objects/players/models/fullbody.ase";
+ 
+   file.open(filename.c_str(), std::ios::in);
+ 
+diff --git a/src/gamedefines.hpp b/src/gamedefines.hpp
+index 3ad4f67..779ab83 100755
+--- a/src/gamedefines.hpp
++++ b/src/gamedefines.hpp
+@@ -330,6 +330,14 @@ typedef std::vector<PassRating> PassRatings;
+ 
+ 
+ void GetVertexColors(std::map<Vector3, Vector3> &colorCoords);
++void GetVertexColors(std::map<Vector3, Vector3> &colorCoords, const std::string &filename);
++
++// Player body: the GLB conversion from tools/glb2gf.py when present
++// (media/objects/players/glb/outfield/), else the original low-poly body.
++// GF_CLASSIC_PLAYERS=1 forces the original.
++bool UseGlbPlayers();
++std::string FullbodyObjectFile();
++std::string FullbodyAseFile();
+ 
+ e_FunctionType StringToFunctionType(const std::string &fun);
+ 
+diff --git a/src/main.cpp b/src/main.cpp
+index 9f64538..f520ad9 100755
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -269,7 +269,29 @@ class ThreadHudThread : public Thread {
+ };
+ 
+ 
++#ifdef __APPLE__
++static int game_main(int argc, const char** argv);
++
++// macOS: Cocoa needs the window and its events on the process main thread.
++// Run the game on a secondary thread; the main thread serves the renderer.
+ int main(int argc, const char** argv) {
++  int returnCode = 0;
++  boost::thread::attributes attrs;
++  attrs.set_stack_size(64 * 1024 * 1024);
++  boost::thread game(attrs, [&]() {
++    returnCode = game_main(argc, argv);
++    MainThreadRunner::Get().SignalExit();
++  });
++  MainThreadRunner::Get().Serve();
++  game.join();
++  SDL_Quit();
++  return returnCode;
++}
++
++static int game_main(int argc, const char** argv) {
++#else
++int main(int argc, const char** argv) {
++#endif
+ 
+   config = new Properties();
+   if (argc > 1) configFile = argv[1];
+diff --git a/src/managers/resourcemanager.hpp b/src/managers/resourcemanager.hpp
+index 45fb882..31965ff 100644
+--- a/src/managers/resourcemanager.hpp
++++ b/src/managers/resourcemanager.hpp
+@@ -142,6 +142,12 @@ namespace blunted {
+         resources.Unlock();
+       }
+ 
++      // Looks a resource up without creating it when it is missing.
++      // Takes the same file name Fetch() takes (resources are keyed by file name only).
++      boost::intrusive_ptr < Resource<T> > FindExisting(const std::string &filename, bool &success) {
++        return Find(get_file_name(filename), success);
++      }
++
+     protected:
+ 
+       boost::intrusive_ptr < Resource<T> > Find(const std::string &identString, bool &success) {
+diff --git a/src/menu/menutask.cpp b/src/menu/menutask.cpp
+index 2598526..00f4c95 100755
+--- a/src/menu/menutask.cpp
++++ b/src/menu/menutask.cpp
+@@ -99,7 +99,9 @@ MenuTask::MenuTask(float aspectRatio, float margin, TTF_Font *defaultFont, TTF_F
+     for (int i = 0; i < size; i++) {
+       SideSelection side;
+       side.controllerID = i;
+-      if ((size > 1 && i == 1) || (size == 1 && i == 0)) {
++      if (getenv("GF_AIONLY")) {
++        side.side = 0;
++      } else if ((size > 1 && i == 1) || (size == 1 && i == 0)) {
+         side.side = -1;
+       } else {
+         side.side = 0;
+@@ -167,6 +169,10 @@ void MenuTask::ProcessPhase() {
+ }
+ 
+ bool MenuTask::QuickStart() {
++  // GF_QUICKSTART=1 skips the menus once, straight into a match (for testing).
++  // The constructor asks once and the first menu action asks again.
++  static int forcedCalls = getenv("GF_QUICKSTART") ? 2 : 0;
++  if (forcedCalls > 0) { forcedCalls--; return true; }
+   return !IsReleaseVersion() && EnvironmentManager::GetInstance().GetTime_ms() < 10000; // after 5 seconds, quickstart disabled (== after > 0 matches have been played)
+ }
+ 
+diff --git a/src/onthepitch/glbkit.cpp b/src/onthepitch/glbkit.cpp
+new file mode 100644
+index 0000000..5a98037
+--- /dev/null
++++ b/src/onthepitch/glbkit.cpp
+@@ -0,0 +1,180 @@
++// See glbkit.hpp.
++
++#include "glbkit.hpp"
++
++#include <algorithm>
++#include <fstream>
++#include <sstream>
++
++#include <boost/filesystem.hpp>
++#include <SDL2/SDL_image.h>
++
++#include "base/log.hpp"
++#include "managers/resourcemanagerpool.hpp"
++#include "utils/objectloader.hpp"
++
++#include "../gamedefines.hpp"
++
++namespace {
++  const char *glbRoot = "media/objects/players/glb";
++  std::vector<GlbBody*> bodies;
++}
++
++void GlbBodies::Load(boost::shared_ptr<Scene3D> scene3D) {
++  Clear();
++  if (!boost::filesystem::exists(glbRoot)) return;
++  std::vector<std::string> names;
++  for (boost::filesystem::directory_iterator it(glbRoot), end; it != end; ++it) {
++    if (!boost::filesystem::is_directory(it->path())) continue;
++    std::string name = it->path().filename().string();
++    if (boost::filesystem::exists(std::string(glbRoot) + "/" + name + "/" + name + "_body.object")) names.push_back(name);
++  }
++  std::sort(names.begin(), names.end()); // same order on every machine
++  ObjectLoader loader;
++  for (unsigned int i = 0; i < names.size(); i++) {
++    std::string dir = std::string(glbRoot) + "/" + names[i];
++    GlbBody *body = new GlbBody();
++    body->name = names[i];
++    body->node = loader.LoadObject(scene3D, dir + "/" + names[i] + "_body.object");
++    GetVertexColors(body->colorCoords, dir + "/" + names[i] + "_body.ase");
++    std::ifstream kits((dir + "/kits.txt").c_str());
++    std::string line;
++    while (std::getline(kits, line)) {
++      std::istringstream fields(line);
++      std::string texture, mask;
++      if (fields >> texture >> mask) {
++        body->kitTextures.push_back(texture);
++        body->kitMasks.push_back(mask);
++      }
++    }
++    bodies.push_back(body);
++    Log(e_Notice, "GlbBodies", "Load", "Player body " + body->name);
++  }
++}
++
++void GlbBodies::Clear() {
++  for (unsigned int i = 0; i < bodies.size(); i++) {
++    if (bodies[i]->node) bodies[i]->node->Exit();
++    delete bodies[i];
++  }
++  bodies.clear();
++}
++
++int GlbBodies::Count() {
++  return bodies.size();
++}
++
++GlbBody *GlbBodies::Find(const std::string &name) {
++  for (unsigned int i = 0; i < bodies.size(); i++) if (bodies[i]->name == name) return bodies[i];
++  return 0;
++}
++
++GlbBody *GlbBodies::Pick(bool keeper, int playerID) {
++  if (bodies.empty()) return 0;
++  const char *forced = getenv("GF_GLB_BODY");
++  if (forced && Find(forced)) return Find(forced);
++  if (keeper && Find("keeper")) return Find("keeper");
++  std::vector<GlbBody*> field;
++  for (unsigned int i = 0; i < bodies.size(); i++) if (bodies[i]->name != "keeper") field.push_back(bodies[i]);
++  if (field.empty()) return bodies[0];
++  return field[(playerID < 0 ? -playerID : playerID) % field.size()];
++}
++
++// --- kits ---------------------------------------------------------------------
++
++namespace {
++
++  void Recolour(SDL_Surface *out, SDL_Surface *mask, const Vector3 &primary, const Vector3 &secondary) {
++    SDL_LockSurface(out);
++    SDL_LockSurface(mask);
++    // reference brightness of each class, so the folds keep their shading
++    double sum[2] = { 0, 0 };
++    int count[2] = { 0, 0 };
++    for (int pass = 0; pass < 2; pass++) {
++      float ref[2];
++      for (int i = 0; i < 2; i++) ref[i] = count[i] ? std::max(1.0, sum[i] / count[i]) : 255.0f;
++      for (int y = 0; y < out->h; y++) {
++        unsigned char *px = (unsigned char*)out->pixels + y * out->pitch;
++        const unsigned char *mk = (const unsigned char*)mask->pixels + y * mask->pitch;
++        for (int x = 0; x < out->w; x++) {
++          int c = mk[x * 4];
++          int cls = c > 228 ? 0 : (c > 175 ? 1 : -1);
++          if (cls < 0) continue;
++          float value = std::max(px[x * 4], std::max(px[x * 4 + 1], px[x * 4 + 2]));
++          if (pass == 0) {
++            sum[cls] += value;
++            count[cls]++;
++            continue;
++          }
++          const Vector3 &colour = cls == 0 ? primary : secondary;
++          float shade = std::min(1.25f, value / ref[cls]);
++          for (int ch = 0; ch < 3; ch++) px[x * 4 + ch] = (unsigned char)std::min(255.0f, colour.coords[ch] * shade);
++        }
++      }
++    }
++    SDL_UnlockSurface(mask);
++    SDL_UnlockSurface(out);
++  }
++
++  std::string KitPrefix(GlbBody *body, const std::string &variant) {
++    return "glbkit_" + body->name + "_" + variant + "__";
++  }
++
++}
++
++boost::intrusive_ptr < Resource<Surface> > GlbKit(GlbBody *body, const std::string &variant, const Vector3 &primary, const Vector3 &secondary) {
++  boost::intrusive_ptr < Resource<Surface> > first;
++  if (!body) return first;
++  auto surfaces = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface);
++  std::string dir = std::string(glbRoot) + "/" + body->name + "/";
++  for (unsigned int k = 0; k < body->kitTextures.size(); k++) {
++    std::string name = KitPrefix(body, variant) + body->kitTextures[k];
++    bool exists = false;
++    boost::intrusive_ptr < Resource<Surface> > kit = surfaces->FindExisting(name, exists);
++    if (!exists) {
++      bool alreadyThere = false;
++      kit = surfaces->FetchCopy(dir + body->kitTextures[k], name, alreadyThere);
++      SDL_Surface *maskLoaded = IMG_Load((dir + body->kitMasks[k]).c_str());
++      if (maskLoaded) {
++        SDL_Surface *mask = SDL_ConvertSurfaceFormat(maskLoaded, SDL_PIXELFORMAT_RGBA32, 0);
++        SDL_FreeSurface(maskLoaded);
++        kit->resourceMutex.lock();
++        SDL_Surface *out = SDL_ConvertSurfaceFormat(kit->GetResource()->GetData(), SDL_PIXELFORMAT_RGBA32, 0);
++        if (out && mask && out->w == mask->w && out->h == mask->h) {
++          Recolour(out, mask, primary, secondary);
++          kit->GetResource()->SetData(out);
++        } else {
++          Log(e_Warning, "GlbKit", "GlbKit", "Kit mask size differs: " + body->kitMasks[k]);
++          if (out) SDL_FreeSurface(out);
++        }
++        kit->resourceMutex.unlock();
++        if (mask) SDL_FreeSurface(mask);
++      } else {
++        Log(e_Warning, "GlbKit", "GlbKit", "No kit mask " + body->kitMasks[k]);
++      }
++    }
++    if (!first) first = kit;
++  }
++  // a body without kit textures still needs a kit resource to pass around
++  if (!first) first = surfaces->Fetch("media/textures/white.png");
++  return first;
++}
++
++void GlbApplyKit(std::vector < MaterializedTriangleMesh > &meshes, boost::intrusive_ptr < Resource<Surface> > kit) {
++  if (!kit) return;
++  std::string ident = kit->GetIdentString();
++  size_t cut = ident.find("__");
++  if (ident.compare(0, 7, "glbkit_") != 0 || cut == std::string::npos) return;
++  std::string prefix = ident.substr(0, cut + 2);
++  auto surfaces = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface);
++  for (unsigned int i = 0; i < meshes.size(); i++) {
++    if (!meshes[i].material.diffuseTexture) continue;
++    bool found = false;
++    boost::intrusive_ptr < Resource<Surface> > replacement = surfaces->FindExisting(prefix + meshes[i].material.diffuseTexture->GetIdentString(), found);
++    if (found && replacement) {
++      meshes[i].material.diffuseTexture = replacement;
++      meshes[i].material.specular_amount = 0.01f;
++      meshes[i].material.shininess = 0.01f;
++    }
++  }
++}
+diff --git a/src/onthepitch/glbkit.hpp b/src/onthepitch/glbkit.hpp
+new file mode 100644
+index 0000000..cb74168
+--- /dev/null
++++ b/src/onthepitch/glbkit.hpp
+@@ -0,0 +1,49 @@
++// Player bodies converted from GLB files (tools/glb2gf.py), one folder each
++// under media/objects/players/glb/, and their team kits: copies of the body
++// textures with shirt, shorts and socks recoloured through the kit masks.
++
++#ifndef _HPP_GLBKIT
++#define _HPP_GLBKIT
++
++#include <map>
++#include <string>
++#include <vector>
++
++#include "types/resource.hpp"
++#include "scene/resources/surface.hpp"
++#include "scene/scene3d/scene3d.hpp"
++#include "scene/scene3d/node.hpp"
++#include "scene/resources/geometrydata.hpp"
++#include "base/math/vector3.hpp"
++
++using namespace blunted;
++
++struct GlbBody {
++  std::string name;                       // folder name, e.g. "outfield"
++  boost::intrusive_ptr<Node> node;        // template the humanoids copy
++  std::map<Vector3, Vector3> colorCoords; // bone weights by vertex position
++  std::vector<std::string> kitTextures;   // texture file names the kits replace
++  std::vector<std::string> kitMasks;      // their masks, same order
++};
++
++namespace GlbBodies {
++  // Loads every media/objects/players/glb/<name>/<name>_body.object.
++  void Load(boost::shared_ptr<Scene3D> scene3D);
++  void Clear();
++  int Count();
++  // Keepers get the body named "keeper" when there is one. Outfield players
++  // spread over the other bodies by player id. GF_GLB_BODY=<name> forces one.
++  GlbBody *Pick(bool keeper, int playerID);
++  GlbBody *Find(const std::string &name);
++}
++
++// Recoloured copies of every kit texture of the body. primary/secondary:
++// kit colours 0..255; variant: unique per kit (e.g. "t0_field"). Returns one
++// of the copies; its ident tells GlbApplyKit which set to use.
++boost::intrusive_ptr < Resource<Surface> > GlbKit(GlbBody *body, const std::string &variant, const Vector3 &primary, const Vector3 &secondary);
++
++// Swaps the kit textures of a humanoid's body geometry for the set the kit
++// resource belongs to (from GlbKit).
++void GlbApplyKit(std::vector < MaterializedTriangleMesh > &meshes, boost::intrusive_ptr < Resource<Surface> > kit);
++
++#endif
+diff --git a/src/onthepitch/match.cpp b/src/onthepitch/match.cpp
+index f52d0e2..bcf3ceb 100755
+--- a/src/onthepitch/match.cpp
++++ b/src/onthepitch/match.cpp
+@@ -4,6 +4,8 @@
+ 
+ #include "match.hpp"
+ 
++#include "glbkit.hpp"
++
+ #include "../main.hpp"
+ 
+ #include "proceduralpitch.hpp"
+@@ -110,11 +112,12 @@ Match::Match(MatchData *matchData, const std::vector<IHIDevice*> &controllers) :
+   Log(e_Notice, "Match", "Match", "Loading fullbody object");
+ 
+   ObjectLoader loader;
+-  fullbodyNode = loader.LoadObject(GetScene3D(), "media/objects/players/fullbody.object");
++  fullbodyNode = loader.LoadObject(GetScene3D(), FullbodyObjectFile());
+ 
+   Log(e_Notice, "Match", "Match", "Fullbody object: getting vertex colors");
+ 
+   GetVertexColors(colorCoords);
++  if (UseGlbPlayers()) GlbBodies::Load(GetScene3D());
+ 
+   designatedPossessionPlayer = 0;
+ 
+@@ -144,6 +147,7 @@ Match::Match(MatchData *matchData, const std::vector<IHIDevice*> &controllers) :
+ 
+   std::string kitFilename = "media/objects/players/textures/referee_kit.png";
+   boost::intrusive_ptr < Resource<Surface> > kit = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch(kitFilename);
++  if (UseGlbPlayers() && GlbBodies::Find("outfield")) kit = GlbKit(GlbBodies::Find("outfield"), "referee", Vector3(28, 28, 30), Vector3(225, 205, 40));
+   officials = new Officials(this, fullbodyNode, colorCoords, kit, anims);
+ 
+   dynamicNode->AddObject(officials->GetYellowCardGeom());
+@@ -201,9 +205,24 @@ Match::Match(MatchData *matchData, const std::vector<IHIDevice*> &controllers) :
+   tmpStadiumNode->Exit();
+   tmpStadiumNode.reset();
+ 
++  // Football Lab banners, barra flags and tifos (tools/tifo_gen.py)
++  if (!SuperDebug() && boost::filesystem::exists("media/objects/stadiums/fx/fx.object")) {
++    boost::intrusive_ptr<Node> fxNode = loader.LoadObject(GetScene3D(), "media/objects/stadiums/fx/fx.object");
++    fxNode->SetLocalMode(e_LocalMode_Absolute);
++    stadiumNode->AddNode(fxNode);
++    Log(e_Notice, "Match", "Match", "Loaded stadium fx (banners, flags, tifos)");
++  } else {
++    Log(e_Warning, "Match", "Match", "No stadium fx object");
++  }
++
+   stadiumNode->SetLocalMode(e_LocalMode_Absolute);
+   GetScene3D()->AddNode(stadiumNode);
+ 
++  stadiumFx = new StadiumFX();
++  Vector3 teamColours[4] = { matchData->GetTeamData(0)->GetColor1(), matchData->GetTeamData(0)->GetColor2(),
++                             matchData->GetTeamData(1)->GetColor1(), matchData->GetTeamData(1)->GetColor2() };
++  stadiumFx->Load(teamColours);
++
+ 
+   // goal netting
+ 
+@@ -411,6 +430,8 @@ void Match::Exit() {
+ 
+ 
+   delete possessionSideHistory;
++  delete stadiumFx;
++  stadiumFx = 0;
+ 
+   anims.reset();
+   teams[0]->Exit();
+@@ -434,6 +455,7 @@ void Match::Exit() {
+ 
+   fullbodyNode->Exit();
+   fullbodyNode.reset();
++  GlbBodies::Clear();
+ 
+   messageCaption->Hide();
+ 
+@@ -532,7 +554,15 @@ void Match::RandomizeAdboards(boost::intrusive_ptr<Node> stadiumNode) {
+ 
+   DirectoryParser parser;
+   std::vector<std::string> files;
+-  parser.Parse("media/textures/adboards", "png", files, false);
++  // Football Lab LED boards: every board shows the same scrolling texture,
++  // which StadiumFX rewrites while the match runs.
++  SDL_Surface *ledProbe = IMG_Load("media/textures/led/board.png");
++  if (ledProbe) {
++    SDL_FreeSurface(ledProbe);
++    files.push_back("media/textures/led/board.png");
++  } else {
++    parser.Parse("media/textures/adboards", "png", files, false);
++  }
+ 
+   std::vector < boost::intrusive_ptr < Resource<Surface> > > adboardSurfaces;
+   for (unsigned int i = 0; i < files.size(); i++) {
+@@ -543,6 +573,16 @@ void Match::RandomizeAdboards(boost::intrusive_ptr<Node> stadiumNode) {
+   if (adboardSurfaces.empty()) return;
+ 
+ 
++  // crowd textures (one per stand type, animated by StadiumFX)
++  std::vector < boost::intrusive_ptr < Resource<Surface> > > crowdSurfaces;
++  SDL_Surface *crowdProbe = IMG_Load(CrowdAnimator::VariantIdent(0));
++  if (crowdProbe) {
++    SDL_FreeSurface(crowdProbe);
++    for (int v = 0; v < CrowdAnimator::variantCount; v++) {
++      crowdSurfaces.push_back(ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch(CrowdAnimator::VariantIdent(v)));
++    }
++  }
++
+   // collect adboard geoms
+ 
+   std::list < boost::intrusive_ptr<Geometry> > stadiumGeoms;
+@@ -567,10 +607,33 @@ void Match::RandomizeAdboards(boost::intrusive_ptr<Node> stadiumNode) {
+       if (tmesh.at(i).material.diffuseTexture != boost::intrusive_ptr< Resource<Surface> >()) {
+         std::string identString = tmesh.at(i).material.diffuseTexture->GetIdentString();
+         //printf("%s\n", identString.c_str());
++        if (identString.find("crowd01") != std::string::npos && !crowdSurfaces.empty()) {
++          // which stand is this strip in? home end (x < 0), away end, or the sides
++          MaterializedTriangleMesh &mesh = tmesh.at(i);
++          int count = mesh.verticesDataSize / GetTriangleMeshElementCount() / 3;
++          Vector3 centre;
++          for (int v = 0; v < count; v++) centre += Vector3(mesh.vertices[v * 3], mesh.vertices[v * 3 + 1], mesh.vertices[v * 3 + 2]);
++          if (count > 0) centre /= (float)count;
++          int variant = 2;
++          if (fabs(centre.coords[0]) > pitchHalfW + 3.0f && fabs(centre.coords[1]) < pitchHalfH + 8.0f) variant = centre.coords[0] < 0 ? 0 : 1;
++          mesh.material.diffuseTexture = crowdSurfaces[variant];
++          mesh.material.normalTexture.reset();
++          // the stands sit under the roof; a little self light keeps the fans readable
++          mesh.material.self_illumination = Vector3(0.12f, 0.12f, 0.12f);
++        }
++        if (ledProbe && identString.find("abstractads") != std::string::npos) {
++          tmesh.at(i).material.self_illumination = Vector3(1.0f, 1.0f, 1.0f);
++        }
+         if (identString.find("ad_placeholder") == 0) {
+-          tmesh.at(i).material.diffuseTexture = adboardSurfaces.at(int(floor(random(0, adboardSurfaces.size() - 1.001f))));
++          int pick = int(floor(random(0, adboardSurfaces.size() - 0.001f)));
++          tmesh.at(i).material.diffuseTexture = adboardSurfaces.at(clamp(pick, 0, int(adboardSurfaces.size()) - 1));
+           tmesh.at(i).material.specular_amount = 0.2f;
+           tmesh.at(i).material.shininess = 0.1f;
++          if (ledProbe) {
++            // an LED screen gives off its own light
++            tmesh.at(i).material.self_illumination = Vector3(1.0f, 1.0f, 1.0f);
++            tmesh.at(i).material.specular_amount = 0.05f;
++          }
+         }
+       } else if (Verbose()) printf("no diffuse texture\n");
+     }
+@@ -840,6 +903,36 @@ void Match::UpdateIngameCamera() {
+       sig_OnExtendedReplayMoment(this);
+     }
+   }
++
++  // Test aid: GF_CAM="x,y,z,yaw,pitch,fov" fixes the camera. yaw 0 looks
++  // along +y (from the main stand towards the far stand), pitch is degrees
++  // below the horizon, fov in degrees.
++  static const char *fixedCam = getenv("GF_CAM");
++  if (fixedCam) {
++    float x = 0, y = -60, z = 20, yaw = 0, pitch = 20, fovDeg = 30;
++    sscanf(fixedCam, "%f,%f,%f,%f,%f,%f", &x, &y, &z, &yaw, &pitch, &fovDeg);
++    cameraOrientation.SetAngleAxis((90.0f - pitch) / 180.0f * pi, Vector3(1, 0, 0));
++    cameraNodeOrientation.SetAngleAxis(yaw / 180.0f * pi, Vector3(0, 0, 1));
++    cameraNodePosition = Vector3(x, y, z);
++    cameraFOV = fovDeg;
++    cameraNearCap = 1;
++    cameraFarCap = 300;
++  }
++  // Test aid: GF_CAM_CLOSE="distance,height,fov" follows the player on the
++  // ball from the main-stand side, for close-ups of the player models.
++  static const char *closeCam = getenv("GF_CAM_CLOSE");
++  if (closeCam && designatedPossessionPlayer) {
++    float dist = 4, height = 1.4, fovDeg = 35;
++    sscanf(closeCam, "%f,%f,%f", &dist, &height, &fovDeg);
++    Vector3 target = designatedPossessionPlayer->GetPosition();
++    float pitch = atan2(height - 1.0f, dist) * 180.0f / pi;
++    cameraOrientation.SetAngleAxis((90.0f - pitch) / 180.0f * pi, Vector3(1, 0, 0));
++    cameraNodeOrientation.SetAngleAxis(0, Vector3(0, 0, 1));
++    cameraNodePosition = Vector3(target.coords[0], target.coords[1] - dist, height);
++    cameraFOV = fovDeg;
++    cameraNearCap = 0.3;
++    cameraFarCap = 300;
++  }
+ }
+ 
+ 
+@@ -1128,6 +1221,8 @@ void Match::Process() {
+     positionLogFile << bla.c_str();
+   }
+ 
++  if (stadiumFx) stadiumFx->Process(IsGoalScored(), lastGoalTeamID, excitement);
++
+   iterations.Lock();
+   iterations.data++;
+   iterations.Unlock();
+diff --git a/src/onthepitch/match.hpp b/src/onthepitch/match.hpp
+index a254c39..3a57c43 100755
+--- a/src/onthepitch/match.hpp
++++ b/src/onthepitch/match.hpp
+@@ -14,6 +14,7 @@
+ 
+ #include "../data/matchdata.hpp"
+ #include "player/humanoid/animcollection.hpp"
++#include "stadiumfx.hpp"
+ #include "AIsupport/mentalimage.hpp"
+ 
+ #include "../menu/menutask.hpp"
+@@ -257,6 +258,7 @@ class Match {
+     boost::intrusive_ptr<Node> sunNode;
+ 
+     boost::intrusive_ptr<Node> stadiumNode;
++    StadiumFX *stadiumFx;
+     boost::intrusive_ptr<Node> goalsNode;
+ 
+     // camera user settings
+diff --git a/src/onthepitch/player/humanoid/humanoidbase.cpp b/src/onthepitch/player/humanoid/humanoidbase.cpp
+index b7760ee..e053a01 100755
+--- a/src/onthepitch/player/humanoid/humanoidbase.cpp
++++ b/src/onthepitch/player/humanoid/humanoidbase.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include "../playerbase.hpp"
+ #include "../../match.hpp"
++#include "../../glbkit.hpp"
+ 
+ #include "../../../main.hpp"
+ 
+@@ -130,7 +131,16 @@ HumanoidBase::HumanoidBase(PlayerBase *player, Match *match, boost::intrusive_pt
+   boost::static_pointer_cast<Geometry>(fullbodyNode->GetObject("fullbody"))->OnUpdateGeometryData();
+ 
+   kitDiffuseTextureIdentString = "kit_template.png";
+-  SetKit(kit);
++  if (UseGlbPlayers()) {
++    // GLB bodies: several textures may form the kit; swap all of them
++    boost::intrusive_ptr< Resource<GeometryData> > glbGeom = boost::static_pointer_cast<Geometry>(fullbodyNode->GetObject("fullbody"))->GetGeometryData();
++    glbGeom->resourceMutex.lock();
++    GlbApplyKit(glbGeom->GetResource()->GetTriangleMeshesRef(), kit);
++    glbGeom->resourceMutex.unlock();
++    boost::static_pointer_cast<Geometry>(fullbodyNode->GetObject("fullbody"))->OnUpdateGeometryData();
++  } else {
++    SetKit(kit);
++  }
+ 
+ 
+   scene3D = GetScene3D();
+@@ -150,7 +160,8 @@ HumanoidBase::HumanoidBase(PlayerBase *player, Match *match, boost::intrusive_pt
+   scene3D->CreateSystemObjects(hairStyle);
+   hairStyle->SetLocalMode(e_LocalMode_Absolute);
+   hairStyle->SetGeometryData(geometry);
+-  fullbodyTargetNode->AddObject(hairStyle);
++  // the GLB bodies bring their own hair
++  if (!UseGlbPlayers()) fullbodyTargetNode->AddObject(hairStyle);
+ 
+   boost::intrusive_ptr < Resource<Surface> > hairTexture;
+   hairTexture = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch("media/objects/players/textures/hair/" + player->GetPlayerData()->GetHairColor() + ".png", true, true);
+@@ -182,7 +193,7 @@ HumanoidBase::~HumanoidBase() {
+   humanoidNode->Exit();
+   humanoidNode.reset();
+   fullbodyTargetNode->DeleteNode(fullbodyNode);
+-  fullbodyTargetNode->DeleteObject(hairStyle);
++  if (UseGlbPlayers()) hairStyle->Exit(); else fullbodyTargetNode->DeleteObject(hairStyle);
+ 
+   buf_TemporalHumanoidNodes.clear();
+ 
+@@ -229,6 +240,16 @@ void HumanoidBase::PrepareFullbodyModel(std::map<Vector3, Vector3> &colorCoords)
+     joint.origPos = jointsVec[i]->GetDerivedPosition();
+     joints.push_back(joint);
+   }
++  // GF_DUMP_JOINTS=1: print the rest pose the fullbody mesh is bound to (tools/glb2gf.py)
++  static bool jointsDumped = false;
++  if (getenv("GF_DUMP_JOINTS") && !jointsDumped) {
++    jointsDumped = true;
++    for (unsigned int i = 0; i < joints.size(); i++) {
++      Spatial *parent = joints[i].node->GetParent();
++      printf("GFJOINT %u %s %f %f %f parent=%s\n", i, joints[i].node->GetName().c_str(), joints[i].origPos.coords[0], joints[i].origPos.coords[1], joints[i].origPos.coords[2], parent ? parent->GetName().c_str() : "-");
++    }
++    fflush(stdout);
++  }
+ 
+   boost::intrusive_ptr < Resource<GeometryData> > fullbodyGeometryData = boost::static_pointer_cast<Geometry>(fullbodyNode->GetObject("fullbody"))->GetGeometryData();
+   fullbodyGeometryData->resourceMutex.lock();
+@@ -251,6 +272,7 @@ void HumanoidBase::PrepareFullbodyModel(std::map<Vector3, Vector3> &colorCoords)
+ 
+     // map is used for duplicate 'search'
+     std::vector < std::vector<Vector3> > uniqueVertices;
++    std::map < std::pair<Vector3, Vector3>, int > uniqueLookup; // (position, texcoord) -> unique index
+ 
+     // generate list of unique vertices and an array linking vertexIDs with uniqueVertexIDs
+     int *uniqueIndices = new int[elementOffset / 3];
+@@ -262,19 +284,16 @@ void HumanoidBase::PrepareFullbodyModel(std::map<Vector3, Vector3> &colorCoords)
+       }
+ 
+       // see if this one already exists; if not, add
+-      bool duplicate = false;
++      // texcoord also needs to be shared
++      std::pair<Vector3, Vector3> key(elementalVertex[0], elementalVertex[2]);
++      std::map < std::pair<Vector3, Vector3>, int >::iterator found = uniqueLookup.find(key);
+       int index = 0;
+-      for (unsigned int i = 0; i < uniqueVertices.size(); i++) {
+-        if (uniqueVertices[i][0] == elementalVertex[0] &&
+-            uniqueVertices[i][2] == elementalVertex[2]) { // texcoord also needs to be shared
+-          duplicate = true;
+-          index = i;
+-          break;
+-        }
+-      }
+-      if (!duplicate) {
++      if (found != uniqueLookup.end()) {
++        index = found->second;
++      } else {
+         uniqueVertices.push_back(elementalVertex);
+         index = uniqueVertices.size() - 1;
++        uniqueLookup.insert(std::make_pair(key, index));
+       }
+       uniqueIndices[v / 3] = index;
+     }
+diff --git a/src/onthepitch/proceduralpitch.cpp b/src/onthepitch/proceduralpitch.cpp
+index 8119d74..8bba013 100755
+--- a/src/onthepitch/proceduralpitch.cpp
++++ b/src/onthepitch/proceduralpitch.cpp
+@@ -103,6 +103,44 @@ Uint32 GetPitchDiffuseColor(SDL_Surface *pitchSurf, float xCoord, float yCoord)
+   g += ((perlinNoiseG * perlinNoiseMultiplier) + (randomNoise * randomNoiseMultiplier)) * 40.0f;
+   b += ((perlinNoiseB * perlinNoiseMultiplier) + (randomNoise * randomNoiseMultiplier)) * 40.0f;
+ 
++  // Football Lab look: mowing stripes in the colour itself (not only in the
++  // normal map), large-scale patches and wear where play concentrates.
++  {
++    float stripeWidth = (pitchHalfW * 2.0f) / 18.0f;
++    float stripePos = (xCoord + pitchHalfW) / stripeWidth;
++    float stripeFrac = stripePos - std::floor(stripePos);
++    float stripeSign = (int(std::floor(stripePos)) % 2 == 0) ? 1.0f : -1.0f;
++    float edge = clamp(std::min(stripeFrac, 1.0f - stripeFrac) / 0.04f, 0.0f, 1.0f); // soft 4 % transition
++    float stripe = stripeSign * (0.5f + 0.5f * edge);
++    if (fabs(xCoord) > pitchHalfW + 1.5f || fabs(yCoord) > pitchHalfH + 1.5f) stripe *= 0.35f;
++    float stripeStrength = GetConfiguration()->GetReal("graphics_pitchstripes", 0.075f);
++    r *= 1.0f + stripe * stripeStrength;
++    g *= 1.0f + stripe * stripeStrength * 1.1f;
++    b *= 1.0f + stripe * stripeStrength;
++
++    // macro patches: sample the noise texture again at a much larger scale
++    float macX = std::fmod(((xCoord / pitchFullHalfW) * 0.5f + 0.5f) * perlinTexW * 0.23f + 311.0f, (float)perlinTexW - 1);
++    float macY = std::fmod(((yCoord / pitchFullHalfH) * 0.5f + 0.5f) * perlinTexH * 0.23f + 97.0f, (float)perlinTexH - 1);
++    float macro = BilinearSample(perlinTex, macX, macY, perlinTexW, perlinTexH); // 0.2 .. 0.8
++    float macroMul = 0.90f + (macro - 0.2f) / 0.6f * 0.16f;
++    r *= macroMul; g *= macroMul; b *= macroMul;
++
++    // wear: goal mouths, penalty spots, centre circle
++    float ax = fabs(xCoord);
++    float goalMouthX = ax - (pitchHalfW - 2.2f);
++    float wear = std::exp(-(goalMouthX * goalMouthX + (yCoord * 0.55f) * (yCoord * 0.55f)) / 7.0f);
++    float penX = ax - (pitchHalfW - 11.0f);
++    wear += 0.55f * std::exp(-(penX * penX + yCoord * yCoord) / 1.4f);
++    wear += 0.30f * std::exp(-(xCoord * xCoord + yCoord * yCoord) / 4.5f);
++    float keeperX = ax - (pitchHalfW - 0.8f);
++    wear += 0.45f * std::exp(-(keeperX * keeperX * 4.0f + yCoord * yCoord * 0.35f) / 3.0f); // keeper's line
++    float wearAmount = clamp(wear * (0.45f + 0.9f * (macro - 0.2f)), 0.0f, 0.7f);
++    float mudR = 104.0f * macroMul, mudG = 88.0f * macroMul, mudB = 58.0f * macroMul;
++    r = r * (1.0f - wearAmount) + mudR * wearAmount;
++    g = g * (1.0f - wearAmount) + mudG * wearAmount;
++    b = b * (1.0f - wearAmount) + mudB * wearAmount;
++  }
++
+   // fake ambient occlusion
+   Vector3 lightPos = Vector3(0, 0, 0);
+   float darkness = 1.0f - std::pow(clamp((lightPos - Vector3(xCoord / pitchHalfW, yCoord / pitchHalfH, 0)).GetLength() * 0.7f, 0.0, 1.0), 1.5f) * 0.18f;
+diff --git a/src/onthepitch/stadiumfx.cpp b/src/onthepitch/stadiumfx.cpp
+new file mode 100644
+index 0000000..950fc81
+--- /dev/null
++++ b/src/onthepitch/stadiumfx.cpp
+@@ -0,0 +1,478 @@
++// Stadium effects ported from Football Lab. See stadiumfx.hpp.
++
++#include "stadiumfx.hpp"
++
++#include <cmath>
++#include <cstring>
++
++#include <SDL2/SDL_image.h>
++
++#include "base/log.hpp"
++#include "managers/environmentmanager.hpp"
++#include "managers/resourcemanagerpool.hpp"
++
++namespace {
++
++  // Football Lab blinks the boards 6 times a second for 6 s after a goal.
++  const unsigned long goalShowTime_ms = 6000;
++  const unsigned long updateInterval_ms = 33;
++
++  SDL_Surface *LoadRGB(const std::string &file) {
++    SDL_Surface *loaded = IMG_Load(file.c_str());
++    if (!loaded) return 0;
++    SDL_Surface *rgb = SDL_ConvertSurfaceFormat(loaded, SDL_PIXELFORMAT_RGB24, 0);
++    SDL_FreeSurface(loaded);
++    return rgb;
++  }
++
++}
++
++LedScroller::LedScroller() : strip(0), altStrip(0), window(0), pixelsPerSecond(0), lastOffset(-1), lastAlt(false), lastBrightness(-1) {
++}
++
++LedScroller::~LedScroller() {
++  if (strip) SDL_FreeSurface(strip);
++  if (altStrip) SDL_FreeSurface(altStrip);
++  if (window) SDL_FreeSurface(window);
++}
++
++bool LedScroller::Load(const std::string &textureIdent, const std::string &stripFile, const std::string &altStripFile, int windowWidth, float pixelsPerSecond) {
++  this->textureIdent = textureIdent;
++  this->pixelsPerSecond = pixelsPerSecond;
++  strip = LoadRGB(stripFile);
++  if (!strip) {
++    Log(e_Warning, "LedScroller", "Load", "Could not load " + stripFile);
++    return false;
++  }
++  if (!altStripFile.empty()) {
++    altStrip = LoadRGB(altStripFile);
++    if (altStrip && altStrip->h != strip->h) {
++      SDL_FreeSurface(altStrip);
++      altStrip = 0;
++    }
++  }
++  window = SDL_CreateRGBSurfaceWithFormat(0, windowWidth, strip->h, 24, SDL_PIXELFORMAT_RGB24);
++  return window != 0;
++}
++
++void LedScroller::Compose(SDL_Surface *source, int offset, float brightness) {
++  int w = window->w;
++  int sw = source->w;
++  SDL_LockSurface(source);
++  SDL_LockSurface(window);
++  for (int y = 0; y < window->h; y++) {
++    unsigned char *dst = (unsigned char*)window->pixels + y * window->pitch;
++    const unsigned char *src = (const unsigned char*)source->pixels + y * source->pitch;
++    int x = 0;
++    while (x < w) {
++      int sx = (offset + x) % sw;
++      int run = std::min(w - x, sw - sx);
++      memcpy(dst + x * 3, src + sx * 3, run * 3);
++      x += run;
++    }
++    if (brightness < 0.999f) {
++      for (int i = 0; i < w * 3; i++) dst[i] = (unsigned char)(dst[i] * brightness);
++    }
++  }
++  SDL_UnlockSurface(window);
++  SDL_UnlockSurface(source);
++}
++
++void LedScroller::Update(unsigned long time_ms, bool showAlt, float brightness) {
++  if (!window) return;
++
++  if (!texture) {
++    bool found = false;
++    texture = ResourceManagerPool::GetInstance().GetManager<Texture>(e_ResourceType_Texture)->FindExisting(textureIdent, found);
++    if (!found || !texture) {
++      texture.reset();
++      return; // geometry not uploaded yet
++    }
++  }
++
++  SDL_Surface *source = (showAlt && altStrip) ? altStrip : strip;
++  int offset = int(std::fmod(time_ms * 0.001f * pixelsPerSecond, (float)source->w));
++  if (offset == lastOffset && showAlt == lastAlt && brightness == lastBrightness) return;
++  lastOffset = offset;
++  lastAlt = showAlt;
++  lastBrightness = brightness;
++
++  Compose(source, offset, brightness);
++  texture->resourceMutex.lock();
++  texture->GetResource()->UpdateTexture(window, false, true);
++  texture->resourceMutex.unlock();
++}
++
++// --- crowd -------------------------------------------------------------------
++
++namespace {
++  const int crowdFrames = 8;
++  // mask codes written by tools/crowd_gen.py
++  const int maskA1 = 255, maskA2 = 200, maskB1 = 150, maskB2 = 100;
++  const float greyShirt = 205.0f;
++
++  SDL_Surface *LoadRGBA(const std::string &file) {
++    SDL_Surface *loaded = IMG_Load(file.c_str());
++    if (!loaded) return 0;
++    SDL_Surface *rgba = SDL_ConvertSurfaceFormat(loaded, SDL_PIXELFORMAT_RGBA32, 0);
++    SDL_FreeSurface(loaded);
++    return rgba;
++  }
++
++  int NearestCode(int value) {
++    const int codes[5] = { 0, maskB2, maskB1, maskA2, maskA1 };
++    int best = 0;
++    for (int i = 1; i < 5; i++) if (abs(codes[i] - value) < abs(codes[best] - value)) best = i;
++    return codes[best];
++  }
++}
++
++CrowdAnimator::CrowdAnimator() {
++  for (int v = 0; v < variantCount; v++) variants[v].lastFrame = -1;
++}
++
++CrowdAnimator::~CrowdAnimator() {
++  for (int v = 0; v < variantCount; v++) {
++    for (unsigned int i = 0; i < variants[v].frames.size(); i++) SDL_FreeSurface(variants[v].frames[i]);
++  }
++}
++
++const char *CrowdAnimator::VariantIdent(int variant) {
++  static const char *idents[variantCount] = {
++    "media/textures/stadium/crowd_home.png",
++    "media/textures/stadium/crowd_away.png",
++    "media/textures/stadium/crowd_mixed.png"
++  };
++  return idents[variant];
++}
++
++bool CrowdAnimator::Load(const Vector3 colours[4]) {
++  // per variant: which colour each mask code becomes (A1, A2, B1, B2)
++  const int mapping[variantCount][4] = {
++    { 0, 1, 0, 1 },   // home end: everybody in home colours
++    { 2, 3, 2, 3 },   // away end
++    { 0, 1, 2, 3 }    // side stands: both
++  };
++  for (int f = 0; f < crowdFrames; f++) {
++    char name[96];
++    snprintf(name, sizeof(name), "media/textures/crowd/frame_%02d_base.png", f);
++    SDL_Surface *base = LoadRGBA(name);
++    snprintf(name, sizeof(name), "media/textures/crowd/frame_%02d_mask.png", f);
++    SDL_Surface *mask = LoadRGBA(name);
++    if (!base || !mask || base->w != mask->w || base->h != mask->h) {
++      Log(e_Warning, "CrowdAnimator", "Load", "Missing crowd frame " + std::string(name));
++      if (base) SDL_FreeSurface(base);
++      if (mask) SDL_FreeSurface(mask);
++      return false;
++    }
++    for (int v = 0; v < variantCount; v++) {
++      SDL_Surface *out = SDL_ConvertSurface(base, base->format, 0);
++      SDL_LockSurface(out);
++      SDL_LockSurface(mask);
++      for (int y = 0; y < out->h; y++) {
++        unsigned char *px = (unsigned char*)out->pixels + y * out->pitch;
++        const unsigned char *mk = (const unsigned char*)mask->pixels + y * mask->pitch;
++        for (int x = 0; x < out->w; x++) {
++          int code = NearestCode(mk[x * 4]);
++          int slot = -1;
++          if (code == maskA1) slot = mapping[v][0];
++          else if (code == maskA2) slot = mapping[v][1];
++          else if (code == maskB1) slot = mapping[v][2];
++          else if (code == maskB2) slot = mapping[v][3];
++          if (slot < 0) continue;
++          float shade = px[x * 4] / greyShirt;
++          for (int c = 0; c < 3; c++) {
++            px[x * 4 + c] = (unsigned char)std::min(255.0f, colours[slot].coords[c] * shade);
++          }
++        }
++      }
++      SDL_UnlockSurface(mask);
++      SDL_UnlockSurface(out);
++      variants[v].frames.push_back(out);
++    }
++    SDL_FreeSurface(base);
++    SDL_FreeSurface(mask);
++  }
++  return true;
++}
++
++void CrowdAnimator::Update(unsigned long time_ms, bool cheerHome, bool cheerAway, float excitement) {
++  bool cheer[variantCount] = { cheerHome, cheerAway, cheerHome || cheerAway };
++  for (int v = 0; v < variantCount; v++) {
++    Variant &var = variants[v];
++    if ((int)var.frames.size() < crowdFrames) continue;
++    if (!var.texture) {
++      bool found = false;
++      var.texture = ResourceManagerPool::GetInstance().GetManager<Texture>(e_ResourceType_Texture)->FindExisting(VariantIdent(v), found);
++      if (!found || !var.texture) { var.texture.reset(); continue; }
++    }
++    int frame;
++    if (cheer[v]) {
++      frame = 4 + int((time_ms / 160 + v) % 4);
++    } else {
++      // tenser crowd near the goals: they clap and sway faster
++      unsigned long step = excitement > 0.7f ? 220 : 380;
++      frame = int((time_ms / step + v) % 4);
++    }
++    if (frame == var.lastFrame) continue;
++    var.lastFrame = frame;
++    var.texture->resourceMutex.lock();
++    var.texture->GetResource()->UpdateTexture(var.frames[frame], true, true);
++    var.texture->resourceMutex.unlock();
++  }
++}
++
++// --- banners, flags and tifos ---------------------------------------------------
++
++namespace {
++  const unsigned long tifoInterval_ms = 100;
++  // kickoff: raise in 2.5 s, hold until 20 s, lower in 1.5 s
++  const float tifoRise_s = 2.5f, tifoKickoffHold_s = 20.0f, tifoGoalHold_s = 12.0f, tifoFall_s = 1.5f;
++
++  float Envelope(float t, float hold) {
++    if (t < 0) return 0;
++    if (t < tifoRise_s) return t / tifoRise_s;
++    if (t < hold) return 1;
++    if (t < hold + tifoFall_s) return 1 - (t - hold) / tifoFall_s;
++    return 0;
++  }
++
++  float Luma(const Vector3 &c) {
++    return 0.299f * c.coords[0] + 0.587f * c.coords[1] + 0.114f * c.coords[2];
++  }
++
++  // cheap stable per-card noise in [0, 1)
++  float Hash(int a, int b) {
++    unsigned int h = (unsigned int)a * 374761393u + (unsigned int)b * 668265263u;
++    h = (h ^ (h >> 13)) * 1274126177u;
++    return (h ^ (h >> 16)) / 4294967296.0f;
++  }
++}
++
++TifoAnimator::TifoAnimator() : start_ms(0) {
++}
++
++TifoAnimator::~TifoAnimator() {
++  for (unsigned int i = 0; i < items.size(); i++) {
++    if (items[i].coloured) SDL_FreeSurface(items[i].coloured);
++    if (items[i].work) SDL_FreeSurface(items[i].work);
++  }
++}
++
++bool TifoAnimator::Load(const Vector3 colours[4]) {
++  struct Def { const char *name; Kind kind; int team; };
++  const Def defs[] = {
++    { "banner_vamos_local", e_Banner, 0 }, { "banner_barra_local", e_Banner, 0 },
++    { "banner_local_de_mi_vida", e_Banner, 0 }, { "banner_siempre_contigo", e_Banner, -1 },
++    { "banner_rival", e_Banner, 1 }, { "banner_aguante_rival", e_Banner, 1 },
++    { "flag_home", e_Flag, 0 }, { "flag_away", e_Flag, 1 },
++    { "tifo_home", e_Tifo, 0 }, { "tifo_away", e_Tifo, 1 }
++  };
++  for (unsigned int d = 0; d < sizeof(defs) / sizeof(defs[0]); d++) {
++    std::string ident = std::string("media/textures/tifo/") + defs[d].name + ".png";
++    SDL_Surface *base = LoadRGBA(ident);
++    SDL_Surface *mask = LoadRGBA(std::string("media/textures/tifo/") + defs[d].name + "_mask.png");
++    if (!base || !mask || base->w != mask->w || base->h != mask->h) {
++      Log(e_Warning, "TifoAnimator", "Load", "Missing " + ident);
++      if (base) SDL_FreeSurface(base);
++      if (mask) SDL_FreeSurface(mask);
++      continue;
++    }
++    if (defs[d].team >= 0) {
++      const Vector3 &primary = colours[defs[d].team * 2];
++      const Vector3 &secondary = colours[defs[d].team * 2 + 1];
++      // lettering on white: the darker kit colour, or near-black if both are pale
++      Vector3 lettering = Luma(primary) <= Luma(secondary) ? primary : secondary;
++      if (Luma(lettering) > 150.0f) lettering = Vector3(25, 25, 30);
++      SDL_LockSurface(base);
++      SDL_LockSurface(mask);
++      for (int y = 0; y < base->h; y++) {
++        unsigned char *px = (unsigned char*)base->pixels + y * base->pitch;
++        const unsigned char *mk = (const unsigned char*)mask->pixels + y * mask->pitch;
++        for (int x = 0; x < base->w; x++) {
++          int code = mk[x * 4];
++          if (code < 100) continue;
++          const Vector3 &colour = code > 228 ? primary : (code > 175 ? secondary : lettering);
++          float shade = px[x * 4] / greyShirt;
++          for (int c = 0; c < 3; c++) px[x * 4 + c] = (unsigned char)std::min(255.0f, colour.coords[c] * shade);
++        }
++      }
++      SDL_UnlockSurface(mask);
++      SDL_UnlockSurface(base);
++    }
++    SDL_FreeSurface(mask);
++    Item item;
++    item.ident = ident;
++    item.kind = defs[d].kind;
++    item.team = defs[d].team;
++    item.coloured = base;
++    item.work = SDL_ConvertSurface(base, base->format, 0);
++    item.lastReveal = -1;
++    items.push_back(item);
++  }
++  return !items.empty();
++}
++
++float TifoAnimator::TifoReveal(int team, unsigned long time_ms, int goalTeamID, unsigned long goalStart_ms) const {
++  float reveal = Envelope((time_ms - start_ms) * 0.001f - 1.0f, tifoKickoffHold_s);
++  if (goalStart_ms > 0 && goalTeamID == team) {
++    reveal = std::max(reveal, Envelope((time_ms - goalStart_ms) * 0.001f - 0.8f, tifoGoalHold_s));
++  }
++  return reveal;
++}
++
++void TifoAnimator::DrawBanner(Item &item, float t) {
++  // the cloth sags between the rope eyelets and the wind runs along it
++  SDL_Surface *src = item.coloured, *dst = item.work;
++  SDL_LockSurface(src);
++  SDL_LockSurface(dst);
++  int w = src->w, h = src->h;
++  std::vector<float> shade(w);
++  for (int x = 0; x < w; x++) {
++    float u = x / (float)w;
++    shade[x] = 1.0f + 0.10f * sinf(u * 23.0f - t * 2.3f) + 0.05f * sinf(u * 61.0f + t * 3.7f);
++  }
++  for (int y = 0; y < h; y++) {
++    const unsigned char *s = (const unsigned char*)src->pixels + y * src->pitch;
++    unsigned char *o = (unsigned char*)dst->pixels + y * dst->pitch;
++    for (int x = 0; x < w; x++) {
++      for (int c = 0; c < 3; c++) o[x * 4 + c] = (unsigned char)std::min(255.0f, s[x * 4 + c] * shade[x]);
++      o[x * 4 + 3] = s[x * 4 + 3];
++    }
++  }
++  SDL_UnlockSurface(dst);
++  SDL_UnlockSurface(src);
++}
++
++void TifoAnimator::DrawFlag(Item &item, float t, bool lowered) {
++  // pole fixed on the left; the cloth columns move up and down more and more
++  // towards the free edge, and the folds catch the light
++  SDL_Surface *src = item.coloured, *dst = item.work;
++  SDL_LockSurface(src);
++  SDL_LockSurface(dst);
++  int w = src->w, h = src->h;
++  const int poleRight = 11;
++  float amplitude = h * 0.05f;
++  for (int x = 0; x < w; x++) {
++    float free = x <= poleRight ? 0.0f : (x - poleRight) / (float)(w - poleRight);
++    float phase = free * 7.0f - t * 6.5f;
++    int dy = int(amplitude * free * sinf(phase));
++    float shade = 1.0f + 0.22f * free * cosf(phase);
++    for (int y = 0; y < h; y++) {
++      unsigned char *o = (unsigned char*)dst->pixels + y * dst->pitch + x * 4;
++      if (lowered) { o[3] = 0; continue; }
++      int sy = y - dy;
++      if (sy < 0 || sy >= h || x <= poleRight) sy = y;
++      const unsigned char *s = (const unsigned char*)src->pixels + sy * src->pitch + x * 4;
++      if (x <= poleRight) { memcpy(o, s, 4); continue; }
++      for (int c = 0; c < 3; c++) o[c] = (unsigned char)std::min(255.0f, s[c] * shade);
++      o[3] = s[3];
++    }
++  }
++  SDL_UnlockSurface(dst);
++  SDL_UnlockSurface(src);
++}
++
++void TifoAnimator::DrawTifo(Item &item, float t, float reveal) {
++  // cards go up from the front row (bottom of the texture) to the back; each
++  // column of fans is a little early or late, and raised cards wobble
++  SDL_Surface *src = item.coloured, *dst = item.work;
++  SDL_LockSurface(src);
++  SDL_LockSurface(dst);
++  int w = src->w, h = src->h;
++  const int card = 16;
++  int columns = (w + card - 1) / card, rows = (h + card - 1) / card;
++  for (int cy = 0; cy < rows; cy++) {
++    float rowFromFront = (rows - 1 - cy) / (float)rows;
++    for (int cx = 0; cx < columns; cx++) {
++      float jitter = (Hash(cx, 7) - 0.5f) * 0.12f + (Hash(cx, cy) - 0.5f) * 0.06f;
++      bool up = reveal >= 0.999f || rowFromFront + jitter < reveal * 1.15f - 0.05f;
++      float wobble = 1.0f + 0.07f * sinf(t * (2.0f + 2.5f * Hash(cy, cx)) + Hash(cx, cy) * 6.28f);
++      for (int y = cy * card; y < std::min(h, (cy + 1) * card); y++) {
++        const unsigned char *s = (const unsigned char*)src->pixels + y * src->pitch;
++        unsigned char *o = (unsigned char*)dst->pixels + y * dst->pitch;
++        for (int x = cx * card; x < std::min(w, (cx + 1) * card); x++) {
++          if (!up) { o[x * 4 + 3] = 0; continue; }
++          for (int c = 0; c < 3; c++) o[x * 4 + c] = (unsigned char)std::min(255.0f, s[x * 4 + c] * wobble);
++          o[x * 4 + 3] = s[x * 4 + 3];
++        }
++      }
++    }
++  }
++  SDL_UnlockSurface(dst);
++  SDL_UnlockSurface(src);
++}
++
++void TifoAnimator::Update(unsigned long time_ms, int goalTeamID, unsigned long goalStart_ms) {
++  if (start_ms == 0) start_ms = time_ms;
++  float t = (time_ms - start_ms) * 0.001f;
++  for (unsigned int i = 0; i < items.size(); i++) {
++    Item &item = items[i];
++    if (!item.texture) {
++      bool found = false;
++      item.texture = ResourceManagerPool::GetInstance().GetManager<Texture>(e_ResourceType_Texture)->FindExisting(item.ident, found);
++      if (!found || !item.texture) { item.texture.reset(); continue; }
++    }
++    if (item.kind == e_Banner) DrawBanner(item, t);
++    else if (item.kind == e_Flag) {
++      // the fans under the tifo hold cards, not flags
++      bool lowered = TifoReveal(item.team, time_ms, goalTeamID, goalStart_ms) > 0.15f;
++      DrawFlag(item, t, lowered);
++    }
++    else {
++      float reveal = TifoReveal(item.team, time_ms, goalTeamID, goalStart_ms);
++      if (reveal <= 0 && item.lastReveal == 0) continue; // already hidden
++      item.lastReveal = reveal;
++      DrawTifo(item, t, reveal);
++    }
++    item.texture->resourceMutex.lock();
++    item.texture->GetResource()->UpdateTexture(item.work, true, true);
++    item.texture->resourceMutex.unlock();
++  }
++}
++
++// --- stadium ------------------------------------------------------------------
++
++StadiumFX::StadiumFX() : goalTeamID(-1), previousGoalScored(false), goalStart_ms(0), lastUpdate_ms(0), lastTifo_ms(0) {
++}
++
++StadiumFX::~StadiumFX() {
++}
++
++void StadiumFX::Load(const Vector3 teamColours[4]) {
++  crowd.Load(teamColours);
++  tifos.Load(teamColours);
++  // boards: 16 m x 1 m, 128 px per metre; Football Lab scrolls them at ~1.26 m/s
++  boards.Load("media/textures/led/board.png", "media/textures/led/strip_normal.png", "media/textures/led/strip_goal.png", 2048, 161.0f);
++  // ring between the tiers: one texture repeat is ~132 m, 40 px per metre
++  ring.Load("media/objects/stadiums/test/abstractads.png", "media/objects/stadiums/test/abstractads.png", "", 5280, 50.0f);
++}
++
++void StadiumFX::Process(bool goalScored, int scoringTeamID, float excitement) {
++  unsigned long now = EnvironmentManager::GetInstance().GetTime_ms();
++
++  if (goalScored && !previousGoalScored) {
++    goalStart_ms = now;
++    goalTeamID = scoringTeamID;
++  }
++  previousGoalScored = goalScored;
++
++  if (now - lastUpdate_ms < updateInterval_ms) return;
++  lastUpdate_ms = now;
++
++  bool goalShow = goalStart_ms > 0 && now - goalStart_ms < goalShowTime_ms;
++  float brightness = 1.0f;
++  if (goalShow) brightness = ((now - goalStart_ms) / 167) % 2 == 0 ? 1.0f : 0.55f;
++
++  boards.Update(now, goalShow, brightness);
++  ring.Update(now, false, 1.0f);
++
++  // fans celebrate for 10 s after their team scores
++  bool crowdCheer = goalStart_ms > 0 && now - goalStart_ms < 10000;
++  crowd.Update(now, crowdCheer && goalTeamID == 0, crowdCheer && goalTeamID == 1, excitement);
++
++  if (now - lastTifo_ms >= tifoInterval_ms) {
++    lastTifo_ms = now;
++    tifos.Update(now, goalTeamID, goalStart_ms);
++  }
++}
+diff --git a/src/onthepitch/stadiumfx.hpp b/src/onthepitch/stadiumfx.hpp
+new file mode 100644
+index 0000000..6f9c0f1
+--- /dev/null
++++ b/src/onthepitch/stadiumfx.hpp
+@@ -0,0 +1,125 @@
++// Stadium effects ported from Football Lab: scrolling LED boards that switch
++// to a blinking "¡GOOOOL!" after a goal, and the LED ribbon between the tiers.
++
++#ifndef _HPP_STADIUMFX
++#define _HPP_STADIUMFX
++
++#include <string>
++#include <vector>
++
++#include <SDL2/SDL.h>
++
++#include "types/resource.hpp"
++#include "systems/graphics/resources/texture.hpp"
++#include "base/math/vector3.hpp"
++
++using namespace blunted;
++
++// A texture whose content is a window that slides over a wider strip image.
++class LedScroller {
++
++  public:
++    LedScroller();
++    ~LedScroller();
++
++    // textureIdent: the file name the stadium mesh uses for this texture.
++    // stripFile: the wide image to scroll; windowWidth: the texture width.
++    bool Load(const std::string &textureIdent, const std::string &stripFile, const std::string &altStripFile, int windowWidth, float pixelsPerSecond);
++    void Update(unsigned long time_ms, bool showAlt, float brightness);
++
++  protected:
++    void Compose(SDL_Surface *strip, int offset, float brightness);
++
++    std::string textureIdent;
++    SDL_Surface *strip;
++    SDL_Surface *altStrip;
++    SDL_Surface *window;
++    float pixelsPerSecond;
++    boost::intrusive_ptr < Resource<Texture> > texture;
++    int lastOffset;
++    bool lastAlt;
++    float lastBrightness;
++};
++
++// The crowd on the seat strips: 8 frames (4 waiting, 4 celebrating) drawn
++// offline with a team-colour mask, coloured here with the real kit colours.
++// Three textures: home end, away end and the mixed side stands.
++class CrowdAnimator {
++
++  public:
++    CrowdAnimator();
++    ~CrowdAnimator();
++
++    // colours: home primary, home secondary, away primary, away secondary (0..255)
++    bool Load(const Vector3 colours[4]);
++    void Update(unsigned long time_ms, bool cheerHome, bool cheerAway, float excitement);
++
++    static const int variantCount = 3;
++    static const char *VariantIdent(int variant);
++
++  protected:
++    struct Variant {
++      std::vector<SDL_Surface*> frames;
++      boost::intrusive_ptr < Resource<Texture> > texture;
++      int lastFrame;
++    };
++    Variant variants[variantCount];
++};
++
++// Football Lab's banners (trapos), barra flags and the giant card tifo.
++// Textures from tools/tifo_gen.py, recoloured with the kit colours; banners
++// ripple, flags wave and each end raises its tifo row by row at kickoff and
++// after its team scores.
++class TifoAnimator {
++
++  public:
++    TifoAnimator();
++    ~TifoAnimator();
++
++    bool Load(const Vector3 colours[4]);
++    void Update(unsigned long time_ms, int goalTeamID, unsigned long goalStart_ms);
++
++  protected:
++    enum Kind { e_Banner, e_Flag, e_Tifo };
++    struct Item {
++      std::string ident;
++      Kind kind;
++      int team; // 0 home, 1 away, -1 fixed colours
++      SDL_Surface *coloured;
++      SDL_Surface *work;
++      boost::intrusive_ptr < Resource<Texture> > texture;
++      float lastReveal;
++    };
++    float TifoReveal(int team, unsigned long time_ms, int goalTeamID, unsigned long goalStart_ms) const;
++    void DrawBanner(Item &item, float t);
++    void DrawFlag(Item &item, float t, bool lowered);
++    void DrawTifo(Item &item, float t, float reveal);
++
++    std::vector<Item> items;
++    unsigned long start_ms;
++};
++
++class StadiumFX {
++
++  public:
++    StadiumFX();
++    ~StadiumFX();
++
++    void Load(const Vector3 teamColours[4]);
++
++    // Call once per game step (10 ms). goalTeamID: 0 or 1, the side that scored.
++    void Process(bool goalScored, int goalTeamID, float excitement);
++
++  protected:
++    LedScroller boards;
++    LedScroller ring;
++    CrowdAnimator crowd;
++    TifoAnimator tifos;
++    int goalTeamID;
++    bool previousGoalScored;
++    unsigned long goalStart_ms;
++    unsigned long lastUpdate_ms;
++    unsigned long lastTifo_ms;
++};
++
++#endif
+diff --git a/src/onthepitch/team.cpp b/src/onthepitch/team.cpp
+index af6bb74..9fcea7f 100755
+--- a/src/onthepitch/team.cpp
++++ b/src/onthepitch/team.cpp
+@@ -4,6 +4,8 @@
+ 
+ #include "team.hpp"
+ 
++#include "glbkit.hpp"
++
+ #include "match.hpp"
+ 
+ #include "../gamedefines.hpp"
+@@ -91,7 +93,19 @@ void Team::InitPlayers(boost::intrusive_ptr<Node> fullbodyNode, std::map<Vector3
+         kitFilename = "media/objects/players/textures/goalie_kit.png";
+       }
+       kit = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch(kitFilename);
+-      player->Activate(playerNode, fullbodyNode, colorCoords, kit, match->GetAnimCollection());
++      GlbBody *body = UseGlbPlayers() ? GlbBodies::Pick(GetFormationEntry(player->GetID()).role == e_PlayerRole_GK, player->GetID()) : 0;
++      if (body) {
++        // GLB bodies: recolour the model's own kit with the team colours
++        if (GetFormationEntry(player->GetID()).role != e_PlayerRole_GK) {
++          kit = GlbKit(body, "t" + int_to_str(GetID()) + "_field", GetTeamData()->GetColor1(), GetTeamData()->GetColor2());
++        } else {
++          Vector3 keeper = GetID() == 0 ? Vector3(70, 175, 80) : Vector3(240, 150, 40);
++          kit = GlbKit(body, "t" + int_to_str(GetID()) + "_gk", keeper, Vector3(30, 30, 34));
++        }
++        player->Activate(playerNode, body->node, body->colorCoords, kit, match->GetAnimCollection());
++      } else {
++        player->Activate(playerNode, fullbodyNode, colorCoords, kit, match->GetAnimCollection());
++      }
+     }
+   }
+ 
+@@ -560,6 +574,8 @@ void Team::SetKitNumber(int num) {
+   std::string kitFilename = GetTeamData()->GetKitUrl() + "_kit_" + kitNumberString + ".png";
+   if (!boost::filesystem::exists(kitFilename)) kitFilename = GetID() == 0 ? "media/textures/white.png" : "media/textures/black.png";
+ 
++  if (UseGlbPlayers()) return; // GLB kits come from the team colours
++
+   // new kits on the block!
+   boost::intrusive_ptr < Resource<Surface> > newKit = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch(kitFilename);
+ 
+diff --git a/src/systems/graphics/graphics_system.cpp b/src/systems/graphics/graphics_system.cpp
+index 89e8ae7..df91d56 100644
+--- a/src/systems/graphics/graphics_system.cpp
++++ b/src/systems/graphics/graphics_system.cpp
+@@ -36,7 +36,7 @@ namespace blunted {
+     height = config.GetInt("context_y", 720);
+     bpp = config.GetInt("context_bpp", 32);
+     bool fullscreen = config.GetBool("context_fullscreen", false);
+-    renderer3DTask->Run();
++    renderer3DTask->RunOnMainThread();
+ 
+     boost::intrusive_ptr<Renderer3DMessage_CreateContext> createContext(new Renderer3DMessage_CreateContext(width, height, bpp, fullscreen));
+     renderer3DTask->messageQueue.PushMessage(createContext);
+@@ -70,7 +70,7 @@ namespace blunted {
+     renderer3DTask->messageQueue.PushMessage(R3Dshutdown);
+     R3Dshutdown->Wait();
+ 
+-    renderer3DTask->Join();
++    renderer3DTask->JoinMainThread();
+     delete renderer3DTask;
+     renderer3DTask = NULL;
+   }
+diff --git a/src/systems/graphics/rendering/opengl_renderer3d.cpp b/src/systems/graphics/rendering/opengl_renderer3d.cpp
+index fe378dd..5298bd2 100644
+--- a/src/systems/graphics/rendering/opengl_renderer3d.cpp
++++ b/src/systems/graphics/rendering/opengl_renderer3d.cpp
+@@ -70,7 +70,54 @@ struct GLfunctions {
+   OpenGLRenderer3D::~OpenGLRenderer3D() {
+   };
+ 
++  // Debug and test aid: GF_SHOT_DIR=<folder> saves the screen as BMP every
++  // GF_SHOT_EVERY_MS milliseconds (default 2000). F11 saves one frame on demand.
++  static bool screenshotRequested = false;
++
++  void RequestScreenshot() { screenshotRequested = true; }
++
++  static void SaveScreenshot(int width, int height, const std::string &path) {
++    std::vector<unsigned char> pixels(width * height * 4);
++    mapping.glPixelStorei(GL_PACK_ALIGNMENT, 1);
++    mapping.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, &pixels[0]);
++    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ABGR8888);
++    if (!surface) return;
++    for (int y = 0; y < height; y++) {
++      memcpy((unsigned char*)surface->pixels + y * surface->pitch, &pixels[(height - 1 - y) * width * 4], width * 4);
++    }
++    SDL_SaveBMP(surface, path.c_str());
++    SDL_FreeSurface(surface);
++  }
++
+   void OpenGLRenderer3D::SwapBuffers() {
++    static const char *shotDir = getenv("GF_SHOT_DIR");
++    static int shotEvery = getenv("GF_SHOT_EVERY_MS") ? atoi(getenv("GF_SHOT_EVERY_MS")) : 2000;
++    static unsigned long lastShot = 0;
++    static int shotCount = 0;
++    unsigned long now = EnvironmentManager::GetInstance().GetTime_ms();
++    bool timed = shotDir && now - lastShot >= (unsigned long)shotEvery;
++    // GF_FPS=1: frames per second on stdout every 5 s
++    static bool fpsLog = getenv("GF_FPS") != 0;
++    static unsigned long fpsStart = 0;
++    static int fpsFrames = 0;
++    if (fpsLog) {
++      if (fpsStart == 0) fpsStart = now;
++      fpsFrames++;
++      if (now - fpsStart >= 5000) {
++        printf("GFFPS %.1f\n", fpsFrames * 1000.0f / (now - fpsStart));
++        fflush(stdout);
++        fpsStart = now;
++        fpsFrames = 0;
++      }
++    }
++    if (timed || screenshotRequested) {
++      std::string dir = shotDir ? shotDir : ".";
++      char name[64];
++      snprintf(name, sizeof(name), "/shot_%05d.bmp", shotCount++);
++      SaveScreenshot(context_width, context_height, dir + name);
++      lastShot = now;
++      screenshotRequested = false;
++    }
+     SDL_GL_SwapWindow(window);
+   }
+ 
+@@ -362,6 +409,14 @@ struct GLfunctions {
+ 
+     SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
+ 
++#ifdef __APPLE__
++    // macOS only offers GLSL 150 (#version 150 shaders) in a 3.2+ core profile.
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
++#endif
++
+     //SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+     //SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+     //SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+@@ -2284,6 +2339,9 @@ struct GLfunctions {
+               case SDLK_F12:
+                 EnvironmentManager::GetInstance().SignalQuit();
+                 break;
++              case SDLK_F11:
++                RequestScreenshot();
++                break;
+               default:
+                 break;
+             }
+diff --git a/src/types/thread.hpp b/src/types/thread.hpp
+index 7bff9ee..61832cb 100644
+--- a/src/types/thread.hpp
++++ b/src/types/thread.hpp
+@@ -66,9 +66,22 @@ namespace blunted {
+ 
+ 
+       void Run() {
++#ifdef __APPLE__
++        // macOS gives secondary threads only 512 KiB of stack; Linux gives 8 MiB.
++        boost::thread::attributes attrs;
++        attrs.set_stack_size(8 * 1024 * 1024);
++        thread = boost::thread(attrs, boost::ref( *this ));
++#else
+         thread = boost::thread(boost::ref( *this ));
++#endif
+       }
+ 
++      // Runs operator()() on the process main thread instead of a new thread.
++      // macOS (Cocoa) only allows windows and event handling there.
++      // Elsewhere it is the same as Run().
++      void RunOnMainThread();
++      void JoinMainThread();
++
+       void Join() {
+         thread.join();
+       }
+@@ -86,6 +99,68 @@ namespace blunted {
+   };
+ 
+ 
++#ifdef __APPLE__
++  // The main thread serves Thread objects submitted with RunOnMainThread().
++  // main() starts the game on a secondary thread and calls Serve().
++  class MainThreadRunner {
++    public:
++      static MainThreadRunner &Get() {
++        static MainThreadRunner instance;
++        return instance;
++      }
++
++      void Submit(Thread *t) {
++        boost::mutex::scoped_lock lock(mutex);
++        pending = t;
++        done = false;
++        cond.notify_all();
++      }
++
++      void WaitDone() {
++        boost::mutex::scoped_lock lock(mutex);
++        while (!done) cond.wait(lock);
++      }
++
++      void SignalExit() {
++        boost::mutex::scoped_lock lock(mutex);
++        exiting = true;
++        cond.notify_all();
++      }
++
++      // Call from the main thread. Returns when SignalExit() is called.
++      void Serve() {
++        while (true) {
++          Thread *t = 0;
++          {
++            boost::mutex::scoped_lock lock(mutex);
++            while (!pending && !exiting) cond.wait(lock);
++            if (!pending) return;
++            t = pending;
++            pending = 0;
++          }
++          (*t)();
++          boost::mutex::scoped_lock lock(mutex);
++          done = true;
++          cond.notify_all();
++        }
++      }
++
++    private:
++      MainThreadRunner() : pending(0), done(true), exiting(false) {}
++      boost::mutex mutex;
++      boost::condition_variable cond;
++      Thread *pending;
++      bool done;
++      bool exiting;
++  };
++
++  inline void Thread::RunOnMainThread() { MainThreadRunner::Get().Submit(this); }
++  inline void Thread::JoinMainThread() { MainThreadRunner::Get().WaitDone(); }
++#else
++  inline void Thread::RunOnMainThread() { Run(); }
++  inline void Thread::JoinMainThread() { Join(); }
++#endif
++
+   // messages
+ 
+   class Message_Shutdown : public Command {
+diff --git a/tools/assets.py b/tools/assets.py
+new file mode 100644
+index 0000000..6b3046d
+--- /dev/null
++++ b/tools/assets.py
+@@ -0,0 +1,153 @@
++#!/usr/bin/env python3
++"""Generates the stadium textures that replace the stock ones.
++
++Run with the project venv:
++    tools/.venv/bin/python tools/assets.py [ads|crowd|tifo|all]
++
++Everything is written under data/media/. Copy data/ into build/ afterwards
++(tools/sync_data.sh does that).
++"""
++import math
++import os
++import random
++import sys
++
++from PIL import Image, ImageDraw, ImageFilter, ImageFont
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++MEDIA = os.path.join(ROOT, "data", "media")
++
++FONT_CONDENSED = "/System/Library/Fonts/Avenir Next Condensed.ttc"
++FONT_WIDE = "/System/Library/Fonts/Avenir Next.ttc"
++# Index 0 of the Avenir Next collections is Bold; 8 is Heavy.
++HEAVY = 8
++BOLD = 0
++
++LIME = (191, 255, 100)
++WHITE = (255, 255, 255)
++INK = (10, 12, 14)
++
++
++def font(path, index, size):
++    return ImageFont.truetype(path, size, index=index)
++
++
++def fit_font(draw, text, path, index, max_w, max_h):
++    size = max_h
++    while size > 8:
++        f = font(path, index, size)
++        x0, y0, x1, y1 = draw.textbbox((0, 0), text, font=f)
++        if x1 - x0 <= max_w and y1 - y0 <= max_h:
++            return f
++        size -= 2
++    return font(path, index, 8)
++
++
++def draw_centered(draw, box, text, f, fill):
++    x0, y0, x1, y1 = box
++    bx0, by0, bx1, by1 = draw.textbbox((0, 0), text, font=f)
++    w, h = bx1 - bx0, by1 - by0
++    draw.text((x0 + (x1 - x0 - w) / 2 - bx0, y0 + (y1 - y0 - h) / 2 - by0), text, font=f, fill=fill)
++
++
++def led_finish(img, glow=True):
++    """Glow, then a faint LED dot grid so the board reads as a screen up close."""
++    if glow:
++        blur = img.filter(ImageFilter.GaussianBlur(6))
++        img = Image.blend(img, Image.eval(blur, lambda v: min(255, int(v * 1.4))), 0.25)
++        img = Image.composite(img, blur, Image.new("L", img.size, 200))
++    px = img.load()
++    w, h = img.size
++    for y in range(h):
++        row_dim = 0.88 if y % 4 == 3 else 1.0
++        for x in range(0, w, 4):
++            for dx in (3,):
++                if x + dx < w:
++                    r, g, b = px[x + dx, y]
++                    px[x + dx, y] = (int(r * 0.88), int(g * 0.88), int(b * 0.88))
++        if row_dim < 1.0:
++            for x in range(w):
++                r, g, b = px[x, y]
++                px[x, y] = (int(r * row_dim), int(g * row_dim), int(b * row_dim))
++    return img
++
++
++# --- ad boards (Football Lab style: scrolling LED text) --------------------
++
++# Football Lab, render/stadium.js: dark green LED, lime / white / yellow text,
++# and "¡GOOOOL!" in yellow and white on black after a goal.
++FL_LINES = ["FOOTBALL LAB", "7 VS 7", "JUEGO LIMPIO", "VAMOS LOCAL", "RIVAL PRESENTE", "FÚTBOL Y FÍSICA"]
++FL_BG = (6, 35, 27)
++FL_FG = [(191, 255, 100), (255, 255, 255), (244, 211, 60)]
++GOAL_LINES = ["¡GOOOOL!"]
++GOAL_BG = (11, 11, 11)
++GOAL_FG = [(255, 225, 74), (255, 255, 255)]
++
++BOARD_PX_PER_M = 128  # boards are 1 m tall, 128 px
++
++
++def led_strip(lines, bg, fg, height, width):
++    """A seamless strip: text repeats until the strip is full, then the
++    strip is cut where the pattern restarts so it can wrap around."""
++    probe = Image.new("RGB", (10, 10))
++    pd = ImageDraw.Draw(probe)
++    f = font(FONT_CONDENSED, HEAVY, int(height * 0.62))
++    gap = int(height * 1.1)
++    widths = [pd.textbbox((0, 0), t, font=f)[2] for t in lines]
++    period = sum(widths) + gap * len(lines)
++    reps = max(1, round(width / period))
++    width = period * reps
++    img = Image.new("RGB", (width, height), bg)
++    d = ImageDraw.Draw(img)
++    x = gap // 2
++    i = 0
++    for _ in range(reps):
++        for t, w in zip(lines, widths):
++            col = fg[i % len(fg)]
++            bx0, by0, bx1, by1 = d.textbbox((0, 0), t, font=f)
++            d.text((x - bx0, (height - (by1 - by0)) / 2 - by0), t, font=f, fill=col)
++            x += w + gap
++            i += 1
++    return led_finish(img)
++
++
++def build_ads():
++    out = os.path.join(MEDIA, "textures", "led")
++    os.makedirs(out, exist_ok=True)
++    for name in os.listdir(out):
++        if name.endswith(".png"):
++            os.remove(os.path.join(out, name))
++    # Strips are wider than one board (16 m = 2048 px); the game scrolls a
++    # 2048 px window over them.
++    led_strip(FL_LINES, FL_BG, FL_FG, 128, 4096).save(os.path.join(out, "strip_normal.png"))
++    led_strip(GOAL_LINES * 2, GOAL_BG, GOAL_FG, 128, 4096).save(os.path.join(out, "strip_goal.png"))
++    # the texture the board meshes load; the game overwrites it while scrolling
++    Image.open(os.path.join(out, "strip_normal.png")).crop((0, 0, 2048, 128)).save(os.path.join(out, "board.png"))
++
++    # upper ring between the tiers: 0.8 m tall ribbon; one texture repeat
++    # covers about 132 m (measured from the mesh UVs), so 165:1 keeps letters square
++    ring = led_strip(FL_LINES, FL_BG, FL_FG, 32, 5280)
++    ring = ring.resize((5280, 32), Image.LANCZOS)
++    ring.save(os.path.join(MEDIA, "objects", "stadiums", "test", "abstractads.png"))
++    print("ads: strip_normal, strip_goal, upper ring")
++
++
++def main():
++    what = sys.argv[1] if len(sys.argv) > 1 else "all"
++    random.seed(7)
++    if what in ("ads", "all"):
++        build_ads()
++    if what in ("crowd", "all"):
++        import crowd_gen
++        stadium = os.path.join(MEDIA, "textures", "stadium")
++        crowd_gen.build(os.path.join(MEDIA, "textures", "crowd"),
++                        [os.path.join(stadium, n) for n in ("crowd_home.png", "crowd_away.png", "crowd_mixed.png")])
++        print("crowd: 8 frames")
++    if what in ("tifo", "all"):
++        import tifo_gen
++        names, quads = tifo_gen.build(MEDIA)
++        print("tifo:", len(names), "textures,", quads, "quads")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/crowd_gen.py b/tools/crowd_gen.py
+new file mode 100644
+index 0000000..544b0ae
+--- /dev/null
++++ b/tools/crowd_gen.py
+@@ -0,0 +1,322 @@
++"""Crowd textures for the stadium seat strips.
++
++Each seat strip in the stadium mesh is a vertical plane 1 m tall; the texture
++repeats every 4 m. A frame is 1024 x 256 px (8 fans, 0.5 m each).
++
++For every frame two images are written:
++  frame_NN_base.png  RGBA. Team clothing is drawn in grey; its brightness is
++                     the shading the game multiplies with the team colour.
++  frame_NN_mask.png  L. Which team colour goes on each pixel:
++                     0 none, 255 role A primary, 200 role A secondary,
++                     150 role B primary, 100 role B secondary.
++The game composites them with the real team colours at match start
++(src/onthepitch/stadiumfx.cpp). Frames 0-3 are the waiting loop, 4-7 the
++celebration loop.
++"""
++import math
++import os
++import random
++
++from PIL import Image, ImageDraw, ImageFilter
++
++W, H = 1024, 256
++SS = 2                       # supersampling
++FANS = 8
++CELL = W * SS // FANS        # 256 px at 2x = 0.5 m
++CH = H * SS                  # 512 px at 2x = 1 m
++
++MASK_A1, MASK_A2, MASK_B1, MASK_B2 = 255, 200, 150, 100
++
++SKIN = [(236, 196, 160), (222, 172, 130), (198, 140, 100), (176, 120, 84),
++        (150, 98, 66), (120, 78, 52), (226, 184, 148), (204, 156, 118)]
++HAIR = [(24, 18, 14), (36, 26, 20), (58, 40, 28), (84, 60, 40), (30, 22, 18),
++        (120, 90, 60), (150, 150, 150), (200, 170, 110)]
++CLOTHES = [(40, 44, 58), (70, 70, 74), (24, 24, 26), (220, 220, 214), (96, 70, 52),
++           (60, 84, 60), (130, 30, 36), (36, 60, 110), (180, 160, 120), (90, 90, 120)]
++PANTS = [(40, 46, 70), (30, 30, 34), (70, 70, 76)]
++
++GREY_SHIRT = 205   # base brightness for team-coloured cloth
++
++
++def lerp(a, b, t):
++    return a + (b - a) * t
++
++
++class Fan:
++    def __init__(self, rng, index):
++        self.index = index
++        self.empty = rng.random() < 0.03
++        self.role = "A" if rng.random() < 0.5 else "B"
++        self.team_shirt = rng.random() < 0.68
++        self.scarf_neck = self.team_shirt and rng.random() < 0.35 or (not self.team_shirt and rng.random() < 0.3)
++        self.long_sleeves = rng.random() < 0.45
++        self.shirt = rng.choice(CLOTHES)
++        self.skin = rng.choice(SKIN)
++        self.hair = rng.choice(HAIR)
++        self.hair_style = rng.choices(["short", "long", "bald", "curly", "cap", "beanie"],
++                                      [40, 20, 6, 14, 14, 6])[0]
++        self.cap_team = rng.random() < 0.6
++        self.cap_colour = rng.choice(CLOTHES)
++        self.seated = rng.random() < 0.72
++        self.width = rng.uniform(0.88, 1.12)
++        self.height = rng.uniform(-14, 14)
++        self.x_jitter = rng.uniform(-14, 14)
++        self.idle = rng.choice(["still", "clap", "sway", "talk", "still", "clap"])
++        self.cheer = rng.choice(["jump", "scarf", "wave", "fist", "jump", "scarf"])
++        self.phase = rng.randrange(4)
++        self.lean = rng.choice([-1, 1])
++
++    def codes(self):
++        if self.role == "A":
++            return MASK_A1, MASK_A2
++        return MASK_B1, MASK_B2
++
++
++def arm_points(sx, sy, upper_angle, fore_angle, upper=150, fore=135):
++    """Angles in degrees, 0 = straight down, positive = towards +x."""
++    ux = sx + math.sin(math.radians(upper_angle)) * upper
++    uy = sy + math.cos(math.radians(upper_angle)) * upper
++    hx = ux + math.sin(math.radians(fore_angle)) * fore
++    hy = uy + math.cos(math.radians(fore_angle)) * fore
++    return (ux, uy), (hx, hy)
++
++
++def pose(fan, frame):
++    """Returns (y_offset, standing, left_arm, right_arm, scarf_up).
++    Arm = (upper_angle, fore_angle) for the fan's left (image right) and right side."""
++    celebrating = frame >= 4
++    t = (frame % 4 + fan.phase) % 4
++    down_l, down_r = (-12, -6), (12, 6)
++    if not celebrating:
++        standing = not fan.seated
++        if fan.idle == "clap":
++            apart = 26 if t % 2 else 6
++            return 0, standing, (-30, 150 - apart), (30, -150 + apart), False
++        if fan.idle == "sway":
++            return 0, standing, down_l, down_r, False
++        if fan.idle == "talk":
++            return 0, standing, (-18, 120), down_r, False
++        return 0, standing, down_l, down_r, False
++    # celebration: everybody up
++    if fan.cheer == "jump":
++        dy = [0, -22, -34, -14][t]
++        return dy, True, (-150, -165), (150, 165), False
++    if fan.cheer == "scarf":
++        sw = [-10, 0, 10, 0][t]
++        return 0, True, (-125 + sw, -165 + sw), (125 + sw, 165 + sw), True
++    if fan.cheer == "wave":
++        a = [150, 165, 180, 165][t]
++        return 0, True, (-25, 140), (a, a + 10), False
++    # fist pump
++    up = t % 2 == 0
++    return (-8 if up else 0), True, (-20, 145), ((165, 178) if up else (120, 200)), False
++
++
++def draw_poly(d, m, pts, colour, code=None):
++    d.polygon(pts, fill=colour)
++    if m is not None:
++        m.polygon(pts, fill=code if code is not None else 0)
++
++
++def draw_limb(d, m, p0, p1, width, colour, code=0):
++    d.line([p0, p1], fill=colour, width=int(width))
++    r = width / 2
++    for p in (p0, p1):
++        d.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=colour)
++    if m is not None:
++        m.line([p0, p1], fill=code, width=int(width))
++        for p in (p0, p1):
++            m.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=code)
++
++
++def scarf_colours(code1, code2):
++    return [(GREY_SHIRT, GREY_SHIRT, GREY_SHIRT, 255), code1], [(GREY_SHIRT, GREY_SHIRT, GREY_SHIRT, 255), code2]
++
++
++def draw_fan(fan, frame, rng):
++    layer = Image.new("RGBA", (CELL, CH), (0, 0, 0, 0))
++    mask = Image.new("L", (CELL, CH), 0)
++    if fan.empty:
++        return layer, mask
++    d = ImageDraw.Draw(layer)
++    m = ImageDraw.Draw(mask)
++    dy, standing, larm, rarm, scarf_up = pose(fan, frame)
++    sway = 0
++    if frame < 4 and fan.idle == "sway":
++        sway = [-8, 0, 8, 0][(frame + fan.phase) % 4]
++    if frame < 4 and fan.idle == "talk":
++        sway = 6 * fan.lean
++    cx = CELL / 2 + fan.x_jitter + sway
++    head_r = 47 * fan.width
++    if frame >= 4:
++        head_cy = 112 + fan.height + dy   # standing, a bit lower so raised arms fit
++    else:
++        head_cy = (68 if standing else 218) + fan.height + dy
++    shoulder_y = head_cy + head_r + 26
++    half = 98 * fan.width
++    code1, code2 = fan.codes()
++    team = fan.team_shirt
++    shirt_rgb = (GREY_SHIRT,) * 3 if team else fan.shirt
++    shirt_code = code1 if team else 0
++    trim_rgb = (GREY_SHIRT,) * 3 if team else tuple(max(0, c - 30) for c in fan.shirt)
++    trim_code = code2 if team else 0
++
++    # long hair behind the head
++    if fan.hair_style == "long":
++        d.ellipse([cx - head_r * 1.08, head_cy - head_r * 1.05, cx + head_r * 1.08, head_cy + head_r * 1.6], fill=fan.hair)
++
++    # torso (to the bottom of the strip; the row in front hides the rest)
++    torso = [(cx - half, shoulder_y + 14), (cx - half * 0.9, shoulder_y), (cx - 22, shoulder_y - 8),
++             (cx + 22, shoulder_y - 8), (cx + half * 0.9, shoulder_y), (cx + half, shoulder_y + 14),
++             (cx + half * 0.92, CH + 10), (cx - half * 0.92, CH + 10)]
++    draw_poly(d, m, torso, shirt_rgb + (255,), shirt_code)
++    # side shading and a stripe of the second colour on team shirts
++    d.polygon([(cx + half * 0.55, shoulder_y + 4), (cx + half, shoulder_y + 14), (cx + half * 0.92, CH + 10), (cx + half * 0.5, CH + 10)],
++              fill=tuple(int(c * 0.82) for c in shirt_rgb) + (255,))
++    if team:
++        m.polygon([(cx + half * 0.55, shoulder_y + 4), (cx + half, shoulder_y + 14), (cx + half * 0.92, CH + 10), (cx + half * 0.5, CH + 10)], fill=shirt_code)
++        # collar in the second colour
++        draw_poly(d, m, [(cx - 30, shoulder_y - 8), (cx + 30, shoulder_y - 8), (cx + 14, shoulder_y + 18), (cx - 14, shoulder_y + 18)],
++                  trim_rgb + (255,), trim_code)
++    # neck
++    d.rectangle([cx - 16, head_cy + head_r * 0.6, cx + 16, shoulder_y], fill=tuple(int(c * 0.9) for c in fan.skin) + (255,))
++    m.rectangle([cx - 16, head_cy + head_r * 0.6, cx + 16, shoulder_y], fill=0)
++
++    # scarf round the neck
++    if fan.scarf_neck and not scarf_up:
++        y0 = shoulder_y - 6
++        for k in range(6):
++            col_code = code1 if k % 2 == 0 else code2
++            rgb = (GREY_SHIRT,) * 3
++            if not team and fan.role == "B":
++                pass
++            x0 = cx - 60 + k * 20
++            draw_poly(d, m, [(x0, y0), (x0 + 20, y0), (x0 + 20, y0 + 26), (x0, y0 + 26)], rgb + (255,), col_code)
++        # hanging end
++        for k in range(5):
++            col_code = code1 if k % 2 == 0 else code2
++            draw_poly(d, m, [(cx + 30, y0 + 20 + k * 26), (cx + 56, y0 + 20 + k * 26), (cx + 56, y0 + 46 + k * 26), (cx + 30, y0 + 46 + k * 26)],
++                      (GREY_SHIRT,) * 3 + (255,), col_code)
++
++    # arms
++    arm_w = 34 * fan.width
++    sleeve_rgb = shirt_rgb + (255,)
++    for side, (ua, fa) in ((-1, larm), (1, rarm)):
++        sx = cx + side * (half * 0.88)
++        sy = shoulder_y + 16
++        elbow, hand = arm_points(sx, sy, ua, fa)
++        draw_limb(d, m, (sx, sy), elbow, arm_w, sleeve_rgb, shirt_code)
++        fore_rgb = sleeve_rgb if fan.long_sleeves else fan.skin + (255,)
++        fore_code = shirt_code if fan.long_sleeves else 0
++        draw_limb(d, m, elbow, hand, arm_w * 0.88, fore_rgb, fore_code)
++        r = arm_w * 0.55
++        d.ellipse([hand[0] - r, hand[1] - r, hand[0] + r, hand[1] + r], fill=fan.skin + (255,))
++        m.ellipse([hand[0] - r, hand[1] - r, hand[0] + r, hand[1] + r], fill=0)
++        if side == -1:
++            left_hand = hand
++        else:
++            right_hand = hand
++
++    # scarf held up between the hands
++    if scarf_up:
++        x0, x1 = min(left_hand[0], right_hand[0]), max(left_hand[0], right_hand[0])
++        y = max(26, (left_hand[1] + right_hand[1]) / 2 - 10)
++        n = 8
++        for k in range(n):
++            xa = lerp(x0 - 20, x1 + 20, k / n)
++            xb = lerp(x0 - 20, x1 + 20, (k + 1) / n)
++            col_code = code1 if k % 2 == 0 else code2
++            draw_poly(d, m, [(xa, y - 18), (xb, y - 18), (xb, y + 18), (xa, y + 18)], (GREY_SHIRT,) * 3 + (255,), col_code)
++
++    # head
++    d.ellipse([cx - head_r * 0.92, head_cy - head_r, cx + head_r * 0.92, head_cy + head_r * 1.05], fill=fan.skin + (255,))
++    m.ellipse([cx - head_r * 0.92, head_cy - head_r, cx + head_r * 0.92, head_cy + head_r * 1.05], fill=0)
++    # ears and a soft shadow on one side of the face
++    for s in (-1, 1):
++        d.ellipse([cx + s * head_r * 0.92 - 9, head_cy - 6, cx + s * head_r * 0.92 + 9, head_cy + 20], fill=tuple(int(c * 0.92) for c in fan.skin) + (255,))
++    d.chord([cx - head_r * 0.92, head_cy - head_r, cx + head_r * 0.92, head_cy + head_r * 1.05], 300, 60,
++            fill=tuple(int(c * 0.9) for c in fan.skin) + (255,))
++    # eyes / brows as a darker band so faces read from a distance
++    d.rectangle([cx - head_r * 0.5, head_cy - 4, cx - head_r * 0.18, head_cy + 4], fill=(40, 30, 26, 255))
++    d.rectangle([cx + head_r * 0.18, head_cy - 4, cx + head_r * 0.5, head_cy + 4], fill=(40, 30, 26, 255))
++    if frame >= 4:
++        # open mouth while celebrating
++        d.ellipse([cx - 11, head_cy + head_r * 0.45, cx + 11, head_cy + head_r * 0.75], fill=(70, 30, 30, 255))
++
++    # hair / caps
++    hs = fan.hair_style
++    top = [cx - head_r * 0.98, head_cy - head_r * 1.12, cx + head_r * 0.98, head_cy + head_r * 0.15]
++    if hs in ("short", "long"):
++        d.chord(top, 180, 360, fill=fan.hair + (255,))
++        m.chord(top, 180, 360, fill=0)
++    elif hs == "curly":
++        for k in range(9):
++            a = math.pi + k * math.pi / 8
++            px, py = cx + math.cos(a) * head_r * 0.85, head_cy - head_r * 0.25 + math.sin(a) * head_r * 0.85
++            d.ellipse([px - 20, py - 20, px + 20, py + 20], fill=fan.hair + (255,))
++            m.ellipse([px - 20, py - 20, px + 20, py + 20], fill=0)
++    elif hs in ("cap", "beanie"):
++        rgb = (GREY_SHIRT,) * 3 if fan.cap_team else fan.cap_colour
++        code = (code1 if hs == "cap" else code2) if fan.cap_team else 0
++        cap = [cx - head_r, head_cy - head_r * 1.18, cx + head_r, head_cy + head_r * 0.3]
++        d.chord(cap, 180, 360, fill=rgb + (255,))
++        m.chord(cap, 180, 360, fill=code)
++        if hs == "cap":
++            brim = [(cx - head_r * 1.05, head_cy - head_r * 0.42), (cx + head_r * 1.05, head_cy - head_r * 0.42),
++                    (cx + head_r * 0.9, head_cy - head_r * 0.3), (cx - head_r * 0.9, head_cy - head_r * 0.3)]
++            draw_poly(d, m, brim, tuple(int(c * 0.8) for c in rgb) + (255,), code)
++    return layer, mask
++
++
++def outline(layer):
++    alpha = layer.split()[3]
++    grown = alpha.filter(ImageFilter.MaxFilter(7))
++    edge = Image.new("RGBA", layer.size, (22, 20, 20, 255))
++    out = Image.new("RGBA", layer.size, (0, 0, 0, 0))
++    out.paste(edge, (0, 0), grown)
++    out.alpha_composite(layer)
++    return out
++
++
++def build(out_dir, preview_paths, seed=11):
++    rng = random.Random(seed)
++    os.makedirs(out_dir, exist_ok=True)
++    fans = [Fan(rng, i) for i in range(FANS)]
++    for frame in range(8):
++        big = Image.new("RGBA", (W * SS, CH), (0, 0, 0, 0))
++        big_mask = Image.new("L", (W * SS, CH), 0)
++        for i, fan in enumerate(fans):
++            layer, mask = draw_fan(fan, frame, rng)
++            layer = outline(layer)
++            big.alpha_composite(layer, (i * CELL, 0))
++            # mask: paste only where the fan was drawn
++            big_mask.paste(mask, (i * CELL, 0), mask.point(lambda v: 255 if v else 0))
++        small = big.convert("RGBa").resize((W, H), Image.LANCZOS).convert("RGBA")
++        small_mask = big_mask.resize((W, H), Image.NEAREST)
++        small.save(os.path.join(out_dir, f"frame_{frame:02d}_base.png"))
++        small_mask.save(os.path.join(out_dir, f"frame_{frame:02d}_mask.png"))
++    # textures the stadium mesh loads (frame 0, neutral colours); the game
++    # overwrites them with the team colours as soon as the match starts
++    base = Image.open(os.path.join(out_dir, "frame_00_base.png"))
++    mask = Image.open(os.path.join(out_dir, "frame_00_mask.png"))
++    demo = composite(base, mask, (200, 40, 40), (250, 250, 250), (40, 70, 160), (250, 210, 40))
++    for p in preview_paths:
++        demo.save(p)
++    return fans
++
++
++def composite(base, mask, a1, a2, b1, b2):
++    """Same maths as the game: team colour x (grey / GREY_SHIRT)."""
++    out = base.copy()
++    px = out.load()
++    mk = mask.load()
++    table = {MASK_A1: a1, MASK_A2: a2, MASK_B1: b1, MASK_B2: b2}
++    for y in range(base.size[1]):
++        for x in range(base.size[0]):
++            code = mk[x, y]
++            if code in table:
++                r, g, b, a = px[x, y]
++                col = table[code]
++                s = r / GREY_SHIRT
++                px[x, y] = (min(255, int(col[0] * s)), min(255, int(col[1] * s)), min(255, int(col[2] * s)), a)
++    return out
+diff --git a/tools/glb2gf.py b/tools/glb2gf.py
+new file mode 100644
+index 0000000..3c7f2c1
+--- /dev/null
++++ b/tools/glb2gf.py
+@@ -0,0 +1,970 @@
++"""Convert a rigged GLB character into the engine's player body (fullbody.ase).
++
++The engine skins one mesh on the CPU with 13 joints of its own (see the
++GFJOINT dump below) and reads the bone weights from the vertex colours:
++each colour channel holds jointID * 10 + weight (0..9), divided by 255.
++The mesh has to be modelled in the engine's base pose (base.anim.util
++applied to player.object: a slight running crouch, facing -y, z up).
++
++Steps:
++  1. read the GLB (nodes, skin, skinned primitives, textures);
++  2. reduce each material's triangles with pymeshlab (keeps UV seams);
++  3. move the mesh into the engine's base pose with the GLB's own skeleton
++     (linear blend skinning, every GLB bone turned onto the engine bone it
++     belongs to and its joint moved onto the engine joint);
++  4. add the GLB weights per engine joint, keep the 3 largest, quantise;
++  5. write fullbody.ase, its textures and fullbody.object.
++
++Usage (python 3.12 venv with pymeshlab, numpy, pillow):
++  tools/.venv-mesh/bin/python tools/glb2gf.py ~/Downloads/football_player.glb \
++      --name outfield --tris 6000
++Writes data/media/objects/players/glb/<name>/<name>_body.ase, .object, textures, kits.txt.
++"""
++import argparse
++import json
++import math
++import os
++import re
++import struct
++import sys
++from io import BytesIO
++
++import numpy as np
++from PIL import Image
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++
++# Engine rest pose: `GF_DUMP_JOINTS=1 ./gameplayfootball` (humanoidbase.cpp)
++GF_JOINTS = [
++    ("body", (0.000000, 0.000000, 0.960000), None),
++    ("middle", (0.000000, 0.000000, 1.110000), 0),
++    ("neck", (0.000000, -0.240033, 1.549641), 1),
++    ("left_shoulder", (0.160000, -0.213421, 1.540060), 1),
++    ("left_elbow", (0.352714, -0.126762, 1.286384), 3),
++    ("right_shoulder", (-0.160000, -0.213421, 1.540060), 1),
++    ("right_elbow", (-0.352714, -0.126762, 1.286384), 5),
++    ("left_thigh", (0.087000, -0.000000, 0.950000), 0),
++    ("left_knee", (0.204176, -0.197330, 0.598246), 7),
++    ("left_ankle", (0.235260, 0.051037, 0.234175), 8),
++    ("right_thigh", (-0.087000, -0.000000, 0.950000), 0),
++    ("right_knee", (-0.204176, -0.197330, 0.598246), 10),
++    ("right_ankle", (-0.235260, 0.051037, 0.234176), 11),
++]
++GF = {name: i for i, (name, _, _) in enumerate(GF_JOINTS)}
++GF_POS = np.array([p for _, p, _ in GF_JOINTS], dtype=np.float64)
++
++
++# --- GLB reading -------------------------------------------------------------------
++
++COMPONENT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
++WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
++
++
++class GLB:
++    def __init__(self, path):
++        data = open(path, "rb").read()
++        magic, _, length = struct.unpack("<III", data[:12])
++        assert magic == 0x46546C67, "not a GLB file"
++        off = 12
++        self.json, self.bin = None, b""
++        while off < length:
++            clen, ctype = struct.unpack("<II", data[off:off + 8])
++            chunk = data[off + 8:off + 8 + clen]
++            if ctype == 0x4E4F534A:
++                self.json = json.loads(chunk)
++            elif ctype == 0x004E4942:
++                self.bin = chunk
++            off += 8 + clen
++        self.j = self.json
++
++    def accessor(self, index):
++        acc = self.j["accessors"][index]
++        dtype = COMPONENT[acc["componentType"]]
++        width = WIDTH[acc["type"]]
++        count = acc["count"]
++        if "bufferView" in acc:
++            view = self.j["bufferViews"][acc["bufferView"]]
++            start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
++            item = np.dtype(dtype).itemsize * width
++            stride = view.get("byteStride", item)
++            raw = np.frombuffer(self.bin, dtype=np.uint8, count=stride * (count - 1) + item, offset=start)
++            rows = np.lib.stride_tricks.as_strided(raw, shape=(count, item), strides=(stride, 1))
++            out = np.frombuffer(rows.copy().tobytes(), dtype=dtype).reshape(count, width)
++        else:
++            out = np.zeros((count, width), dtype=dtype)
++        if "sparse" in acc:
++            raise NotImplementedError("sparse accessors")
++        if acc.get("normalized"):
++            out = out.astype(np.float64) / np.iinfo(dtype).max
++        return out
++
++    def image(self, index):
++        img = self.j["images"][index]
++        if "bufferView" in img:
++            view = self.j["bufferViews"][img["bufferView"]]
++            start = view.get("byteOffset", 0)
++            return Image.open(BytesIO(self.bin[start:start + view["byteLength"]])).convert("RGBA")
++        raise NotImplementedError("external images")
++
++
++def node_matrix(node):
++    if "matrix" in node:
++        return np.array(node["matrix"], dtype=np.float64).reshape(4, 4).T
++    t = np.array(node.get("translation", [0, 0, 0]), dtype=np.float64)
++    x, y, z, w = node.get("rotation", [0, 0, 0, 1])
++    s = np.array(node.get("scale", [1, 1, 1]), dtype=np.float64)
++    r = np.array([
++        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
++        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
++        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
++    ])
++    m = np.eye(4)
++    m[:3, :3] = r * s
++    m[:3, 3] = t
++    return m
++
++
++def world_matrices(glb):
++    nodes = glb.j["nodes"]
++    parent = {}
++    for i, n in enumerate(nodes):
++        for c in n.get("children", []):
++            parent[c] = i
++    worlds = [None] * len(nodes)
++
++    def world(i):
++        if worlds[i] is None:
++            local = node_matrix(nodes[i])
++            worlds[i] = world(parent[i]) @ local if i in parent else local
++        return worlds[i]
++
++    for i in range(len(nodes)):
++        world(i)
++    return worlds, parent
++
++
++# --- bone naming -----------------------------------------------------------------------
++
++def clean(name):
++    name = name.split(":")[-1]
++    name = re.sub(r"_\d+$", "", name)
++    name = re.sub(r"^(ValveBiped_)?Bip01_?", "", name, flags=re.I)
++    return name.lower().replace("_", "")
++
++
++def classify(name):
++    """Which engine bone a GLB bone belongs to: (role, side). Knows Mixamo,
++    Sketchfab/FBX and ValveBiped names."""
++    raw = name.split(":")[-1]
++    raw = re.sub(r"_\d+$", "", raw)
++    raw = re.sub(r"^(ValveBiped_)?Bip01_?", "", raw, flags=re.I)
++    side = None
++    m = re.match(r"^([LR])[_ ]", raw)
++    if m:
++        side = "left" if m.group(1) == "L" else "right"
++        raw = raw[2:]
++    n = raw.lower().replace("_", "")
++    if n.startswith("left"):
++        side, n = "left", n[4:]
++    elif n.startswith("right"):
++        side, n = "right", n[5:]
++    if n in ("hips", "pelvis", "hip"):
++        return "hips", None
++    if n.startswith("spine") or n.startswith("chest"):
++        return "spine", None
++    if n.startswith("neck"):
++        return "neck", None
++    if n.startswith("head"):
++        return ("headtip" if "end" in n or "top" in n or "front" in n else "head"), None
++    if side:
++        if n in ("shoulder", "clavicle"):
++            return "clavicle", side
++        if n in ("arm", "upperarm"):
++            return "upperarm", side
++        if n.startswith("forearm") or n.startswith("lowerarm"):
++            return ("forearm" if n in ("forearm", "lowerarm") else "forearmtwist"), side
++        if n == "hand":
++            return "hand", side
++        if n.startswith("hand") or n.startswith("finger"):
++            return "finger", side
++        if n in ("upleg", "thigh", "upperleg"):
++            return "upleg", side
++        if n in ("leg", "calf", "lowerleg", "shin"):
++            return "leg", side
++        if n == "foot":
++            return "foot", side
++        if n.startswith("toe"):
++            return ("toetip" if "end" in n else "toe"), side
++    return None, None
++
++
++# engine joint that carries the weight of each GLB role
++WEIGHT_TARGET = {
++    "hips": lambda s: "body", "spine": lambda s: "middle", "neck": lambda s: "neck",
++    "head": lambda s: "neck", "headtip": lambda s: "neck", "clavicle": lambda s: "middle",
++    "upperarm": lambda s: s + "_shoulder", "forearm": lambda s: s + "_elbow",
++    "hand": lambda s: s + "_elbow", "finger": lambda s: s + "_elbow", "forearmtwist": lambda s: s + "_elbow",
++    "upleg": lambda s: s + "_thigh", "leg": lambda s: s + "_knee",
++    "foot": lambda s: s + "_ankle", "toe": lambda s: s + "_ankle", "toetip": lambda s: s + "_ankle",
++}
++
++
++# --- geometry helpers ---------------------------------------------------------------------
++
++def rotation_between(a, b):
++    a = a / np.linalg.norm(a)
++    b = b / np.linalg.norm(b)
++    v = np.cross(a, b)
++    c = float(np.dot(a, b))
++    if c < -0.999999:
++        axis = np.cross(a, [1, 0, 0])
++        if np.linalg.norm(axis) < 1e-6:
++            axis = np.cross(a, [0, 1, 0])
++        axis /= np.linalg.norm(axis)
++        return 2 * np.outer(axis, axis) - np.eye(3)
++    vx = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
++    return np.eye(3) + vx + vx @ vx * (1 / (1 + c))
++
++
++def gf_tips():
++    """Directions the engine mesh gives for the hand, the foot and the head,
++    read from the original fullbody.ase (farthest vertex weighted to the joint)."""
++    path = os.path.join(ROOT, "data/media/objects/players/models/fullbody.ase")
++    text = open(path).read()
++    tips = {}
++    pts = {j: [] for j in range(len(GF_JOINTS))}
++    for block in text.split("*GEOMOBJECT")[1:]:
++        verts = [tuple(map(float, l.split()[2:5])) for l in re.findall(r"\*MESH_VERTEX\s+\d+\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+", block)]
++        cols = [tuple(map(float, l.split()[2:5])) for l in re.findall(r"\*MESH_VERTCOL\s+\d+\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+", block)]
++        faces = [tuple(map(int, re.search(r"\bA:\s+(\d+)\s+B:\s+(\d+)\s+C:\s+(\d+)", l).groups())) for l in re.findall(r"\*MESH_FACE\s+\d+:.*", block)]
++        cfaces = [tuple(map(int, l.split()[2:5])) for l in re.findall(r"\*MESH_CFACE\s+\d+\s+\d+\s+\d+\s+\d+", block)]
++        for f, cf in zip(faces, cfaces):
++            for vi, ci in zip(f, cf):
++                c = round(cols[ci][0] * 255)
++                joint, weight = c // 10, c % 10
++                if weight >= 7:
++                    pts[joint].append(verts[vi])
++    for joint, name in ((GF["left_elbow"], "left_hand"), (GF["right_elbow"], "right_hand"),
++                        (GF["left_ankle"], "left_toe"), (GF["right_ankle"], "right_toe")):
++        p = np.array(pts[joint])
++        d = np.linalg.norm(p - GF_POS[joint], axis=1)
++        tips[name] = p[np.argmax(d)]
++    head = np.array(pts[GF["neck"]])
++    tips["head"] = head[np.argmax(head[:, 2])]
++    # the engine's arm meshes are named the other way round, but what counts is
++    # which joint the vertex follows: the tip must lie on the joint's side
++    for side, sign in (("left", 1), ("right", -1)):
++        for part in ("hand", "toe"):
++            t = tips[f"{side}_{part}"]
++            assert t[0] * sign > 0, (side, part, t)
++    return tips
++
++
++# --- conversion ----------------------------------------------------------------------------
++
++class Model:
++    pass
++
++
++def load_model(path):
++    glb = GLB(path)
++    j = glb.j
++    worlds, parent = world_matrices(glb)
++    skin_nodes = [i for i, n in enumerate(j["nodes"]) if "mesh" in n and "skin" in n]
++    if not skin_nodes:
++        sys.exit("the GLB has no skinned mesh")
++    skin_index = j["nodes"][skin_nodes[0]]["skin"]
++    skin = j["skins"][skin_index]
++    joints = skin["joints"]
++    ibm = glb.accessor(skin["inverseBindMatrices"]).astype(np.float64).reshape(-1, 4, 4).transpose(0, 2, 1)
++    skin_mats = np.array([worlds[jn] @ ibm[k] for k, jn in enumerate(joints)])
++
++    by_material = {}
++    for node_index in skin_nodes:
++        node = j["nodes"][node_index]
++        if node["skin"] != skin_index:
++            print("  skipping a mesh bound to another skin")
++            continue
++        for prim in j["meshes"][node["mesh"]]["primitives"]:
++            if prim.get("mode", 4) != 4:
++                continue
++            a = prim["attributes"]
++            pos = glb.accessor(a["POSITION"]).astype(np.float64)
++            nrm = glb.accessor(a["NORMAL"]).astype(np.float64) if "NORMAL" in a else np.zeros_like(pos)
++            uv = glb.accessor(a["TEXCOORD_0"]).astype(np.float64) if "TEXCOORD_0" in a else np.zeros((len(pos), 2))
++            jidx = glb.accessor(a["JOINTS_0"]).astype(np.int64)
++            wts = glb.accessor(a["WEIGHTS_0"]).astype(np.float64)
++            idx = glb.accessor(prim["indices"]).reshape(-1, 3).astype(np.int64) if "indices" in prim else np.arange(len(pos)).reshape(-1, 3)
++            wts /= np.maximum(wts.sum(1, keepdims=True), 1e-9)
++            # skinned world position in the file's default pose
++            m = np.einsum("vk,vkij->vij", wts, skin_mats[jidx])
++            wp = np.einsum("vij,vj->vi", m[:, :3, :3], pos) + m[:, :3, 3]
++            wn = np.einsum("vij,vj->vi", m[:, :3, :3], nrm)
++            entry = by_material.setdefault(prim.get("material", -1), {"pos": [], "nrm": [], "uv": [], "jidx": [], "wts": [], "idx": [], "n": 0})
++            entry["idx"].append(idx + entry["n"])
++            entry["n"] += len(pos)
++            for k, v in (("pos", wp), ("nrm", wn), ("uv", uv), ("jidx", jidx), ("wts", wts)):
++                entry[k].append(v)
++
++    model = Model()
++    model.glb = glb
++    model.joint_nodes = joints
++    model.joint_names = [j["nodes"][n].get("name", f"joint{k}") for k, n in enumerate(joints)]
++    model.joint_world = np.array([worlds[n][:3, 3] for n in joints])
++    node_to_joint = {n: k for k, n in enumerate(joints)}
++    model.joint_parent = []
++    for n in joints:
++        p = parent.get(n)
++        while p is not None and p not in node_to_joint:
++            p = parent.get(p)
++        model.joint_parent.append(node_to_joint.get(p, -1))
++    model.parts = []
++    for mat, e in by_material.items():
++        part = Model()
++        part.material = mat
++        for k in ("pos", "nrm", "uv", "jidx", "wts", "idx"):
++            setattr(part, k, np.concatenate(e[k]))
++        model.parts.append(part)
++    return model
++
++
++def to_engine_frame(model):
++    """glTF is y-up; the engine is z-up with the player facing -y."""
++    conv = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], dtype=np.float64)
++    model.joint_world = model.joint_world @ conv.T
++    for p in model.parts:
++        p.pos = p.pos @ conv.T
++        p.nrm = p.nrm @ conv.T
++    # face -y: the toes point forward
++    roles = [classify(n) for n in model.joint_names]
++    feet = [k for k, r in enumerate(roles) if r[0] == "foot"]
++    toes = [k for k, r in enumerate(roles) if r[0] in ("toe",)]
++    fwd = np.zeros(3)
++    for f in feet:
++        kids = [t for t in toes if model.joint_parent[t] == f]
++        if kids:
++            fwd += model.joint_world[kids[0]] - model.joint_world[f]
++    fwd[2] = 0
++    if np.linalg.norm(fwd) < 1e-9:
++        print("  warning: no toe bones, facing direction assumed")
++        return
++    ang = math.atan2(fwd[0], -fwd[1])  # angle from -y
++    c, s = math.cos(ang), math.sin(ang)
++    rz = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])  # turns fwd onto -y
++    model.joint_world = model.joint_world @ rz.T
++    for p in model.parts:
++        p.pos = p.pos @ rz.T
++        p.nrm = p.nrm @ rz.T
++    # the character's left must be +x
++    left = [k for k, r in enumerate(roles) if r == ("upleg", "left")]
++    if left and model.joint_world[left[0]][0] < 0:
++        print("  warning: left leg on -x; the model may be mirrored")
++
++
++def decimate(part, target, model_size=None):
++    import pymeshlab
++    if len(part.idx) <= target:
++        return part
++    ms = pymeshlab.MeshSet()
++    mesh = pymeshlab.Mesh(vertex_matrix=part.pos, face_matrix=part.idx.astype(np.int32),
++                          v_normals_matrix=part.nrm, v_tex_coords_matrix=part.uv)
++    ms.add_mesh(mesh)
++    ms.compute_texcoord_transfer_vertex_to_wedge()
++    ms.meshing_merge_close_vertices(threshold=pymeshlab.PercentageValue(0.01))
++    ms.meshing_decimation_quadric_edge_collapse_with_texture(
++        targetfacenum=int(target), qualitythr=0.5, extratcoordw=1.0, preserveboundary=True,
++        boundaryweight=2.0, optimalplacement=True, preservenormal=True, planarquadric=True)
++    m = ms.current_mesh()
++    out = Model()
++    out.material = part.material
++    out.pos = m.vertex_matrix().astype(np.float64)
++    out.idx = m.face_matrix().astype(np.int64)
++    out.wedge_uv = m.wedge_tex_coord_matrix().reshape(-1, 3, 2).astype(np.float64)
++    ms.compute_normal_per_vertex()
++    out.nrm = ms.current_mesh().vertex_normal_matrix().astype(np.float64)
++    # weights from the nearest original vertex (the mesh is in its bind pose,
++    # limbs apart, so the nearest vertex belongs to the same limb)
++    nearest = np.empty(len(out.pos), dtype=np.int64)
++    for a in range(0, len(out.pos), 2048):
++        d = ((out.pos[a:a + 2048, None, :] - part.pos[None, :, :]) ** 2).sum(-1)
++        nearest[a:a + 2048] = d.argmin(1)
++    out.jidx = part.jidx[nearest]
++    out.wts = part.wts[nearest]
++    # optimal placement can throw a vertex far off a thin part: snap any
++    # vertex that left the original surface back onto its nearest original
++    gap = np.linalg.norm(out.pos - part.pos[nearest], axis=1)
++    size = model_size or np.linalg.norm(part.pos.max(0) - part.pos.min(0))
++    stray = gap > 0.02 * size
++    if stray.any():
++        out.pos[stray] = part.pos[nearest[stray]]
++        print(f"    {int(stray.sum())} stray vertices snapped back")
++    return out
++
++
++def plan_pose(model, tips):
++    """Per GLB joint: rotation and new position that put the skeleton in the
++    engine's base pose. Returns (R[k], old_pos[k], new_pos[k], scale)."""
++    names = model.joint_names
++    roles = [classify(n) for n in names]
++    P = model.joint_world
++    nj = len(names)
++
++    def find(role, side=None):
++        for k, r in enumerate(roles):
++            if r == (role, side):
++                return k
++        return None
++
++    def child_of(k, role):
++        for c in range(nj):
++            if model.joint_parent[c] == k and roles[c][0] == role:
++                return c
++        return None
++
++    req = {}
++    for side in ("left", "right"):
++        for role in ("upperarm", "forearm", "hand", "upleg", "leg", "foot"):
++            req[(role, side)] = find(role, side)
++    for role in ("hips", "neck"):
++        req[(role, None)] = find(role)
++    missing = [k for k, v in req.items() if v is None]
++    if missing:
++        sys.exit(f"missing bones: {missing}")
++
++    # scale: leg length (hip to ankle) onto the engine's
++    leg = np.mean([np.linalg.norm(P[req[("upleg", s)]] - P[req[("leg", s)]]) +
++                   np.linalg.norm(P[req[("leg", s)]] - P[req[("foot", s)]]) for s in ("left", "right")])
++    gf_leg = np.linalg.norm(GF_POS[GF["left_thigh"]] - GF_POS[GF["left_knee"]]) + \
++        np.linalg.norm(GF_POS[GF["left_knee"]] - GF_POS[GF["left_ankle"]])
++    scale = gf_leg / leg
++
++    spines = [k for k, r in enumerate(roles) if r[0] == "spine"]
++    # order spines from the hips up
++    spines.sort(key=lambda k: P[k][2])
++    neck = req[("neck", None)]
++    headtip = next((k for k, r in enumerate(roles) if r[0] == "headtip" and "front" not in clean(names[k])), None)
++    head = find("head")
++    spine_base = spines[0] if spines else req[("hips", None)]
++
++    R = [None] * nj
++    newp = [None] * nj
++
++    def rot(old_a, old_b, new_a, new_b):
++        return rotation_between(np.asarray(old_b) - np.asarray(old_a), np.asarray(new_b) - np.asarray(new_a))
++
++    gf = lambda n: GF_POS[GF[n]]
++    R_spine = rot(P[spine_base], P[neck], gf("middle"), gf("neck"))
++    head_end = P[headtip] if headtip is not None else (P[head] + np.array([0, 0, 0.2 / scale]) if head is not None else P[neck] + [0, 0, 0.25 / scale])
++    R_neck = rot(P[neck], head_end, gf("neck"), tips["head"])
++    total_spine = np.linalg.norm(P[neck] - P[spine_base]) or 1.0
++
++    seg = {}
++    for side in ("left", "right"):
++        u, f, h = req[("upperarm", side)], req[("forearm", side)], req[("hand", side)]
++        ul, l, ft = req[("upleg", side)], req[("leg", side)], req[("foot", side)]
++        toe = child_of(ft, "toe")
++        toe_end = child_of(toe, "toetip") if toe is not None else None
++        toe_point = P[toe_end] if toe_end is not None else (P[toe] if toe is not None else P[ft] + [0, -0.15 / scale, -0.05 / scale])
++        seg[u] = (rot(P[u], P[f], gf(side + "_shoulder"), gf(side + "_elbow")), gf(side + "_shoulder"))
++        seg[f] = (rot(P[f], P[h], gf(side + "_elbow"), tips[side + "_hand"]), gf(side + "_elbow"))
++        seg[ul] = (rot(P[ul], P[l], gf(side + "_thigh"), gf(side + "_knee")), gf(side + "_thigh"))
++        seg[l] = (rot(P[l], P[ft], gf(side + "_knee"), gf(side + "_ankle")), gf(side + "_knee"))
++        seg[ft] = (rot(P[ft], toe_point, gf(side + "_ankle"), tips[side + "_toe"]), gf(side + "_ankle"))
++
++    # stretch each limb segment evenly along its bone so it spans the engine's
++    # joints, instead of tearing the skin around the joint
++    axial = [np.eye(3) for _ in range(nj)]
++    def stretch(k, a_old, b_old, a_new, b_new):
++        old_len = np.linalg.norm(np.asarray(b_old) - np.asarray(a_old)) * scale
++        new_vec = np.asarray(b_new) - np.asarray(a_new)
++        new_len = np.linalg.norm(new_vec)
++        if old_len < 1e-6 or new_len < 1e-6:
++            return
++        f = float(np.clip(new_len / old_len, 0.75, 1.35))
++        d = new_vec / new_len
++        axial[k] = np.eye(3) + (f - 1) * np.outer(d, d)
++    for side in ("left", "right"):
++        u, f_, h = req[("upperarm", side)], req[("forearm", side)], req[("hand", side)]
++        ul, l, ft = req[("upleg", side)], req[("leg", side)], req[("foot", side)]
++        stretch(u, P[u], P[f_], gf(side + "_shoulder"), gf(side + "_elbow"))
++        stretch(ul, P[ul], P[l], gf(side + "_thigh"), gf(side + "_knee"))
++        stretch(l, P[l], P[ft], gf(side + "_knee"), gf(side + "_ankle"))
++    for k in spines:
++        stretch(k, P[spine_base], P[neck], gf("middle"), gf("neck"))
++
++    order = sorted(range(nj), key=lambda k: depth(model.joint_parent, k))
++    for k in order:
++        p = model.joint_parent[k]
++        role = roles[k][0]
++        if k in seg:
++            R[k], newp[k] = seg[k]
++            continue
++        if role == "hips":
++            R[k], newp[k] = np.eye(3), gf("body")
++            continue
++        if role == "spine":
++            R[k] = R_spine
++            frac = np.linalg.norm(P[k] - P[spine_base]) / total_spine
++            newp[k] = gf("middle") + (gf("neck") - gf("middle")) * min(frac, 1.0)
++            continue
++        if k == neck:
++            R[k], newp[k] = R_neck, gf("neck")
++            continue
++        if role == "clavicle":
++            # place the clavicle so that its upper arm lands on the engine shoulder
++            side = roles[k][1]
++            u = req[("upperarm", side)]
++            R[k] = R[p] if p >= 0 else np.eye(3)
++            if model.joint_parent[u] == k:
++                newp[k] = gf(side + "_shoulder") - R[k] @ ((P[u] - P[k]) * scale)
++            else:
++                newp[k] = R[p] @ ((P[k] - P[p]) * scale) + newp[p]
++            continue
++        if p < 0:
++            R[k] = np.eye(3)
++            newp[k] = (P[k] - P[req[("hips", None)]]) * scale + gf("body")
++            continue
++        # everything else rides on its parent
++        R[k] = R[p]
++        newp[k] = R[p] @ ((P[k] - P[p]) * scale) + newp[p]
++    # the engine's rest pose: rotation, then the even stretch along the bone
++    R = [axial[k] @ R[k] for k in range(nj)]
++    return R, P, np.array(newp), scale
++
++
++def depth(parents, k):
++    d = 0
++    while parents[k] >= 0:
++        k = parents[k]
++        d += 1
++    return d
++
++
++def repose(part, R, oldp, newp, scale):
++    R = np.array(R)
++    # normals transform with the inverse transpose
++    Rn = np.linalg.inv(R).transpose(0, 2, 1)
++    v = part.pos
++    out = np.zeros_like(v)
++    nout = np.zeros_like(v)
++    for slot in range(part.jidx.shape[1]):
++        j = part.jidx[:, slot]
++        w = part.wts[:, slot][:, None]
++        local = (v - oldp[j]) * scale
++        out += w * (np.einsum("vij,vj->vi", R[j], local) + newp[j])
++        nout += w * np.einsum("vij,vj->vi", Rn[j], part.nrm)
++    part.pos = out
++    part.nrm = nout / np.maximum(np.linalg.norm(nout, axis=1, keepdims=True), 1e-9)
++
++
++def joint_targets(model):
++    """Engine joint for every GLB joint; bones the table does not know (eyes,
++    twist helpers, jiggle bones) follow their nearest known ancestor."""
++    roles = [classify(n) for n in model.joint_names]
++    direct = [GF[WEIGHT_TARGET[r](s)] if r in WEIGHT_TARGET else -1 for r, s in roles]
++    target = []
++    for k in range(len(roles)):
++        a = k
++        while a >= 0 and direct[a] < 0:
++            a = model.joint_parent[a]
++        target.append(direct[a] if a >= 0 else -1)
++    return np.array(target)
++
++
++def engine_weights(part, model):
++    target = joint_targets(model)
++    nv = len(part.pos)
++    acc = np.zeros((nv, len(GF_JOINTS)))
++    for slot in range(part.jidx.shape[1]):
++        t = target[part.jidx[:, slot]]
++        w = part.wts[:, slot]
++        ok = t >= 0
++        np.add.at(acc, (np.nonzero(ok)[0], t[ok]), w[ok])
++    # vertices only bound to unknown bones: follow the body
++    acc[acc.sum(1) == 0, GF["body"]] = 1
++    top = np.argsort(-acc, axis=1)[:, :3]
++    tw = np.take_along_axis(acc, top, 1)
++    tw /= tw.sum(1, keepdims=True)
++    # quantise to integers 0..9 that add up to 9 (largest remainder)
++    q = np.floor(tw * 9).astype(int)
++    rem = tw * 9 - q
++    short = 9 - q.sum(1)
++    for v in range(nv):
++        for s in np.argsort(-rem[v])[:short[v]]:
++            q[v, s] += 1
++    q[:, 0] = np.maximum(q[:, 0], 1)
++    colours = np.where(q > 0, top * 10 + q, 0)
++    part.colours = colours / 255.0
++
++
++# --- kit mask -------------------------------------------------------------------------------
++
++KIT_JOINTS = {"body", "middle", "left_shoulder", "right_shoulder", "left_thigh", "right_thigh", "left_knee", "right_knee"}
++
++
++def kit_mask(model, part, size, height=None):
++    """L image over the texture: 255 = kit base colour (white-ish), 200 = kit
++    trim colour (saturated), 0 = keep (skin, hair, boots, face...). Only texels
++    on the shirt, shorts and socks (by the engine joint the triangle follows)
++    are candidates."""
++    from PIL import ImageDraw, ImageFilter
++    kit_ids = {GF[n] for n in KIT_JOINTS}
++    kit_bone = np.array([t in kit_ids for t in joint_targets(model)])
++    dominant = part.jidx[np.arange(len(part.jidx)), part.wts.argmax(1)]
++    height = height or size
++    zone = Image.new("L", (size, height), 0)
++    d = ImageDraw.Draw(zone)
++    uv = part.uv
++    for f in part.idx:
++        if not all(kit_bone[dominant[f]]):
++            continue
++        pts = [(float(uv[v][0] % 1.0) * size, float(uv[v][1] % 1.0) * height) for v in f]
++        d.polygon(pts, fill=255)
++    zone = zone.filter(ImageFilter.MaxFilter(5))
++    return zone
++
++
++def classify_texels_auto(img, zone, seed=7):
++    """Kit colours by clustering the shirt/shorts/socks texels: the biggest
++    cluster becomes the team's primary colour (255), the second the secondary
++    (200). Skin, very dark texels and small clusters (badges, text) stay."""
++    arr = np.asarray(img.convert("RGB")).astype(np.float32) / 255
++    mx, mn = arr.max(2), arr.min(2)
++    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
++    r, g, b = arr[..., 0], arr[..., 1], arr[..., 2]
++    hue = np.degrees(np.arctan2(np.sqrt(3) * (g - b), 2 * r - g - b)) % 360
++    skin = (hue > 4) & (hue < 38) & (sat > 0.12) & (sat < 0.62) & (mx > 0.25)
++    cand = (np.asarray(zone) > 0) & ~skin & (mx > 0.10)
++    out = np.zeros(cand.shape, dtype=np.uint8)
++    pix = arr[cand]
++    if len(pix) < 500:
++        return Image.fromarray(out, "L")
++    rng = np.random.default_rng(seed)
++    sample = pix[rng.choice(len(pix), min(40000, len(pix)), replace=False)]
++    k = 4
++    centres = [sample[rng.integers(len(sample))]]
++    for _ in range(k - 1):
++        d = np.min([((sample - c) ** 2).sum(1) for c in centres], axis=0)
++        if d.sum() <= 0:
++            centres.append(sample[rng.integers(len(sample))])
++        else:
++            centres.append(sample[rng.choice(len(sample), p=d / d.sum())])
++    centres = np.array(centres)
++    for _ in range(15):
++        lab = ((sample[:, None, :] - centres[None]) ** 2).sum(-1).argmin(1)
++        for c in range(k):
++            if np.any(lab == c):
++                centres[c] = sample[lab == c].mean(0)
++    # shades of one colour (a red shirt in light and shadow) split into
++    # several clusters: merge clusters whose centres are close
++    alias = np.arange(k)
++    merged = True
++    while merged:
++        merged = False
++        live = [c for c in range(k) if alias[c] == c]
++        for a in live:
++            for b in live:
++                if a < b and alias[b] == b and np.linalg.norm(centres[a] - centres[b]) < 0.22:
++                    alias[alias == b] = a
++                    lab = alias[lab]
++                    centres[a] = sample[lab == a].mean(0)
++                    merged = True
++                    break
++            if merged:
++                break
++    counts = np.bincount(lab, minlength=k)
++    counts[alias != np.arange(k)] = 0
++    order = np.argsort(-counts)
++    codes = {order[0]: 255}
++    if counts[order[1]] >= 0.12 * counts.sum():
++        codes[order[1]] = 200
++    d = ((pix[:, None, :] - centres[None]) ** 2).sum(-1)
++    d[:, alias != np.arange(k)] = np.inf
++    near = d.argmin(1)
++    close = np.sqrt(d.min(1)) < 0.22
++    vals = np.array([codes.get(c, 0) for c in range(k)], dtype=np.uint8)[near]
++    vals[~close] = 0
++    out[cand] = vals
++    print("    kit colours:", ", ".join(f"#{int(c[0]*255):02x}{int(c[1]*255):02x}{int(c[2]*255):02x} {counts[i] * 100 // counts.sum()}%"
++                                     + (f" -> {codes[i]}" if i in codes else "") for i, c in enumerate(centres)))
++    return Image.fromarray(out, "L")
++
++
++def classify_texels(img, zone):
++    arr = np.asarray(img.convert("RGB")).astype(np.float32) / 255
++    mx, mn = arr.max(2), arr.min(2)
++    sat = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
++    r, g, b = arr[..., 0], arr[..., 1], arr[..., 2]
++    # hue in degrees
++    hue = np.degrees(np.arctan2(np.sqrt(3) * (g - b), 2 * r - g - b)) % 360
++    z = np.asarray(zone) > 0
++    base = z & (sat < 0.20) & (mx > 0.45)
++    trim = z & (sat > 0.45) & (mx > 0.25) & ((hue < 18) | (hue > 330))
++    out = np.zeros(z.shape, dtype=np.uint8)
++    out[base] = 255
++    out[trim] = 200
++    return Image.fromarray(out, "L")
++
++
++# --- output ---------------------------------------------------------------------------------
++
++def material_image(model, mat, max_size):
++    j = model.glb.j
++    if mat < 0:
++        return None
++    pbr = j["materials"][mat].get("pbrMetallicRoughness", {})
++    tex = pbr.get("baseColorTexture")
++    factor = pbr.get("baseColorFactor")
++    sg = j["materials"][mat].get("extensions", {}).get("KHR_materials_pbrSpecularGlossiness")
++    if tex is None and sg:
++        tex, factor = sg.get("diffuseTexture"), sg.get("diffuseFactor")
++    if tex is None:
++        return None
++    img = model.glb.image(j["textures"][tex["index"]]["source"])
++    if factor and any(abs(f - 1) > 1e-3 for f in factor[:3]):
++        arr = np.asarray(img).astype(np.float32)
++        arr[..., :3] *= np.array(factor[:3])
++        img = Image.fromarray(arr.clip(0, 255).astype(np.uint8), "RGBA")
++    if max(img.size) > max_size:
++        k = max_size / max(img.size)
++        img = img.resize((int(img.width * k), int(img.height * k)), Image.LANCZOS)
++    # cut-out materials (eyelashes, hair cards) keep their alpha: the engine
++    # discards texels under 12 % alpha
++    if j["materials"][mat].get("alphaMode", "OPAQUE") != "OPAQUE" and np.asarray(img)[..., 3].min() < 250:
++        return img
++    return img.convert("RGB")
++
++
++def material_is_glass(model, mat):
++    """Transparent overlays (corneas, glasses) render opaque in the engine: skip them."""
++    j = model.glb.j
++    if mat < 0:
++        return False
++    m = j["materials"][mat]
++    # too small to see from the stands, and heavy: eyelash cards, corneas
++    if re.search(r"eyelash|cornea|tear", m.get("name", ""), re.I):
++        return True
++    if m.get("alphaMode", "OPAQUE") != "BLEND":
++        return False
++    pbr = m.get("pbrMetallicRoughness", {})
++    alpha = pbr.get("baseColorFactor", [1, 1, 1, 1])[3]
++    tex = pbr.get("baseColorTexture")
++    if tex is not None:
++        img = model.glb.image(j["textures"][tex["index"]]["source"])
++        alpha *= np.asarray(img)[..., 3].mean() / 255
++    return alpha < 0.45
++
++
++def material_texture(model, mat, name, out_dir, max_size):
++    img = material_image(model, mat, max_size)
++    if img is None:
++        return None
++    file = f"{name}_mat{mat}.png"
++    img.save(os.path.join(out_dir, file))
++    return file
++
++
++def fmt(x):
++    return f"{x:.5f}"
++
++
++def write_ase(path, parts, media_rel):
++    out = ["*3DSMAX_ASCIIEXPORT\t200\n*COMMENT \"tools/glb2gf.py\"\n*SCENE {\n\t*SCENE_FILENAME \"\"\n}\n"]
++    out.append(f"*MATERIAL_LIST {{\n\t*MATERIAL_COUNT {len(parts)}\n")
++    for i, p in enumerate(parts):
++        bitmap = f"{media_rel}/{p.texture}" if p.texture else "media/textures/white.png"
++        out.append(f"""\t*MATERIAL {i} {{
++		*MATERIAL_NAME "glb{i}"
++		*MATERIAL_CLASS "Standard"
++		*MATERIAL_AMBIENT 0.588	0.588	0.588
++		*MATERIAL_DIFFUSE 0.588	0.588	0.588
++		*MATERIAL_SPECULAR 0.900	0.900	0.900
++		*MATERIAL_SHINE 0.100
++		*MATERIAL_SHINESTRENGTH 0.010
++		*MATERIAL_TRANSPARENCY 0.000
++		*MATERIAL_WIRESIZE 1.000
++		*MATERIAL_SHADING Blinn
++		*MATERIAL_XP_FALLOFF 0.000
++		*MATERIAL_SELFILLUM 0.000
++		*MATERIAL_FALLOFF In
++		*MATERIAL_XP_TYPE Filter
++		*MAP_DIFFUSE {{
++			*MAP_NAME "Map #{i}"
++			*MAP_CLASS "Bitmap"
++			*MAP_SUBNO 1
++			*MAP_AMOUNT 1.000
++			*BITMAP "{bitmap}"
++			*MAP_TYPE Screen
++			*BITMAP_FILTER Pyramidal
++		}}
++	}}
++""")
++    out.append("}\n")
++    for i, p in enumerate(parts):
++        nv, nf = len(p.pos), len(p.idx)
++        # positions written once with fixed precision; the engine matches the
++        # vertex colours by exact position, so duplicates must agree
++        o = [f"""*GEOMOBJECT {{
++	*NODE_NAME "glb_part{i}"
++	*NODE_TM {{
++		*NODE_NAME "glb_part{i}"
++		*INHERIT_POS 0 0 0
++		*INHERIT_ROT 0 0 0
++		*INHERIT_SCL 0 0 0
++		*TM_ROW0 1.000	0.000	0.000
++		*TM_ROW1 0.000	1.000	0.000
++		*TM_ROW2 0.000	0.000	1.000
++		*TM_ROW3 0.000	0.000	0.000
++		*TM_POS 0.000	0.000	0.000
++	}}
++	*MESH {{
++		*TIMEVALUE 0
++		*MESH_NUMVERTEX {nv}
++		*MESH_NUMFACES {nf}
++		*MESH_VERTEX_LIST {{
++"""]
++        for k, v in enumerate(p.pos):
++            o.append(f"\t\t\t*MESH_VERTEX {k}\t{fmt(v[0])}\t{fmt(v[1])}\t{fmt(v[2])}\n")
++        o.append("\t\t}\n\t\t*MESH_FACE_LIST {\n")
++        for k, f in enumerate(p.idx):
++            o.append(f"\t\t\t*MESH_FACE {k}:    A: {f[0]} B: {f[1]} C: {f[2]} AB: 1 BC: 1 CA: 1\t *MESH_SMOOTHING 1 \t*MESH_MTLID 0\n")
++        uv = p.wedge_uv.reshape(-1, 2)
++        o.append(f"\t\t}}\n\t\t*MESH_NUMTVERTEX {len(uv)}\n\t\t*MESH_TVERTLIST {{\n")
++        for k, t in enumerate(uv):
++            # glTF v runs down the image; the loader flips v
++            o.append(f"\t\t\t*MESH_TVERT {k}\t{fmt(t[0])}\t{fmt(1.0 - t[1])}\t0.00000\n")
++        o.append(f"\t\t}}\n\t\t*MESH_NUMTVFACES {nf}\n\t\t*MESH_TFACELIST {{\n")
++        for k in range(nf):
++            o.append(f"\t\t\t*MESH_TFACE {k}\t{3 * k}\t{3 * k + 1}\t{3 * k + 2}\n")
++        o.append(f"\t\t}}\n\t\t*MESH_NUMCVERTEX {nv}\n\t\t*MESH_CVERTLIST {{\n")
++        for k, c in enumerate(p.colours):
++            o.append(f"\t\t\t*MESH_VERTCOL {k}\t{c[0]:.5f}\t{c[1]:.5f}\t{c[2]:.5f}\n")
++        o.append(f"\t\t}}\n\t\t*MESH_NUMCVFACES {nf}\n\t\t*MESH_CFACELIST {{\n")
++        for k, f in enumerate(p.idx):
++            o.append(f"\t\t\t*MESH_CFACE {k}\t{f[0]}\t{f[1]}\t{f[2]}\n")
++        o.append("\t\t}\n\t\t*MESH_NORMALS {\n")
++        for k, f in enumerate(p.idx):
++            a, b, c = p.pos[f[0]], p.pos[f[1]], p.pos[f[2]]
++            fn = np.cross(b - a, c - a)
++            fn /= max(np.linalg.norm(fn), 1e-12)
++            o.append(f"\t\t\t*MESH_FACENORMAL {k}\t{fmt(fn[0])}\t{fmt(fn[1])}\t{fmt(fn[2])}\n")
++            for vi in f:
++                n = p.nrm[vi]
++                o.append(f"\t\t\t\t*MESH_VERTEXNORMAL {vi}\t{fmt(n[0])}\t{fmt(n[1])}\t{fmt(n[2])}\n")
++        o.append(f"\t\t}}\n\t}}\n\t*PROP_MOTIONBLUR 0\n\t*PROP_CASTSHADOW 1\n\t*PROP_RECVSHADOW 1\n\t*MATERIAL_REF {i}\n}}\n")
++        out.append("".join(o))
++    open(path, "w").write("".join(out))
++
++
++def main():
++    ap = argparse.ArgumentParser()
++    ap.add_argument("glb")
++    ap.add_argument("--name", required=True, help="folder under media/objects/players/glb/")
++    ap.add_argument("--tris", type=int, default=6000, help="triangle budget for the whole body")
++    ap.add_argument("--texture", type=int, default=1024, help="largest texture side")
++    args = ap.parse_args()
++
++    media_rel = f"media/objects/players/glb/{args.name}"
++    out_dir = os.path.join(ROOT, "data", media_rel)
++    os.makedirs(out_dir, exist_ok=True)
++
++    print("reading", args.glb)
++    model = load_model(os.path.expanduser(args.glb))
++    to_engine_frame(model)
++    total = sum(len(p.idx) for p in model.parts)
++    print(f"  {len(model.joint_names)} bones, {len(model.parts)} materials, {total} triangles")
++    unknown = [n for n in model.joint_names if classify(n)[0] is None]
++    if unknown:
++        print("  bones without an engine joint (follow their parent):", ", ".join(unknown[:12]))
++
++    tips = gf_tips()
++    R, oldp, newp, scale = plan_pose(model, tips)
++    print(f"  scale {scale:.4f}")
++
++    # kit materials: those with most of their triangles on shirt/shorts/socks
++    kit_ids = {GF[n] for n in KIT_JOINTS}
++    kit_bone = np.array([t in kit_ids for t in joint_targets(model)])
++    def kit_share(p):
++        dom = p.jidx[np.arange(len(p.jidx)), p.wts.argmax(1)]
++        return float(kit_bone[dom].mean())
++    kits = []
++
++    model_height = max(q.pos[:, 2].max() for q in model.parts) - min(q.pos[:, 2].min() for q in model.parts)
++    parts = []
++    for p in model.parts:
++        if material_is_glass(model, p.material):
++            print(f"  material {p.material}: transparent overlay, skipped")
++            continue
++        budget = max(200, int(args.tris * len(p.idx) / total))
++        d = decimate(p, budget, model_height)
++        if not hasattr(d, "wedge_uv"):
++            d.wedge_uv = d.uv[d.idx]
++        repose(d, R, oldp, newp, scale)
++        engine_weights(d, model)
++        img = material_image(model, p.material, args.texture) if kit_share(p) > 0.08 else None
++        if img is not None:
++            img = img.convert("RGB")
++        mask = classify_texels_auto(img, kit_mask(model, p, img.width, img.height)) if img is not None else None
++        if mask is not None and np.mean(np.asarray(mask) > 0) > 0.03:
++            d.texture = f"{args.name}_kit{len(kits)}.png"
++            img.save(os.path.join(out_dir, d.texture))
++            mask_file = f"{args.name}_kit{len(kits)}_mask.png"
++            mask.save(os.path.join(out_dir, mask_file))
++            kits.append((d.texture, mask_file))
++            share = np.asarray(mask)
++            print(f"  kit mask {d.texture}: {np.mean(share == 255) * 100:.1f} % primary, {np.mean(share == 200) * 100:.1f} % secondary")
++        else:
++            d.texture = material_texture(model, p.material, args.name, out_dir, args.texture)
++        print(f"  material {p.material}: {len(p.idx)} -> {len(d.idx)} triangles, {len(d.pos)} vertices")
++        parts.append(d)
++
++    # the engine looks colours up by exact position: equal positions in different
++    # parts must carry equal weights (the first one wins), which holds because
++    # both came from the same nearest original vertex... unless rounding merges
++    # two different vertices; nudge such duplicates apart
++    seen = {}
++    for p in parts:
++        for k in range(len(p.pos)):
++            key = tuple(fmt(x) for x in p.pos[k])
++            c = tuple(p.colours[k])
++            while key in seen and seen[key] != c:
++                p.pos[k] += 2e-5
++                key = tuple(fmt(x) for x in p.pos[k])
++            seen[key] = c
++
++    # unique file names: the engine keys resources by file name only
++    body_ase = f"{args.name}_body.ase"
++    for old in ("fullbody.ase", "fullbody.object"):
++        if os.path.exists(os.path.join(out_dir, old)):
++            os.remove(os.path.join(out_dir, old))
++    write_ase(os.path.join(out_dir, body_ase), parts, media_rel)
++    # kit textures the game recolours per team: "<texture> <mask>" per line
++    with open(os.path.join(out_dir, "kits.txt"), "w") as f:
++        for tex, mask_file in kits:
++            f.write(f"{tex} {mask_file}\n")
++    open(os.path.join(out_dir, f"{args.name}_body.object"), "w").write(f"""<object>
++
++	<geometry>
++		<filename>{body_ase}</filename>
++		<name>fullbody</name>
++		<properties>
++			<dynamic>true</dynamic>
++		</properties>
++	</geometry>
++
++</object>
++""")
++    extras = model.glb.j.get("asset", {}).get("extras", {}) or {}
++    with open(os.path.join(out_dir, "CREDITOS.txt"), "w") as f:
++        f.write(f"Modelo: {extras.get('title', os.path.basename(args.glb))}\n")
++        f.write(f"Autor: {extras.get('author', 'desconocido')}\n")
++        f.write(f"Licencia: {extras.get('license', 'desconocida')}\n")
++        f.write(f"Fuente: {extras.get('source', '-')}\n")
++        f.write("Convertido con tools/glb2gf.py (pose, pesos y triangulos reducidos).\n")
++    lo = min(p.pos[:, 2].min() for p in parts)
++    hi = max(p.pos[:, 2].max() for p in parts)
++    print(f"  wrote {out_dir}/{body_ase}  (z {lo:.2f} .. {hi:.2f})")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/tools/probar.sh b/tools/probar.sh
+new file mode 100755
+index 0000000..61653ac
+--- /dev/null
++++ b/tools/probar.sh
+@@ -0,0 +1,14 @@
++#!/bin/bash
++# Test run: AI vs AI match straight from launch, screenshots to a folder.
++# Usage: tools/probar.sh <out_dir> <seconds> [every_ms] [config_file]
++# Set GF_CAM="x,y,z,yaw,pitch,fov" in the environment to fix the camera.
++OUT="$1"; SECS="${2:-40}"; EVERY="${3:-4000}"; CFG="${4:-}"
++rm -rf "$OUT"; mkdir -p "$OUT"
++cd "$(dirname "$0")/../build" || exit 1
++GF_QUICKSTART=1 GF_AIONLY=1 GF_SHOT_DIR="$OUT" GF_SHOT_EVERY_MS="$EVERY" ./gameplayfootball $CFG > "$OUT/log.txt" 2>&1 &
++PID=$!
++sleep "$SECS"
++kill $PID 2>/dev/null; wait $PID 2>/dev/null
++for f in "$OUT"/*.bmp; do sips -s format png "$f" --out "${f%.bmp}.png" >/dev/null && rm "$f"; done
++grep -E "FATAL|ERROR" "$OUT/log.txt" | head -5
++ls "$OUT" | grep -c png
+diff --git a/tools/sync_data.sh b/tools/sync_data.sh
+new file mode 100755
+index 0000000..152276c
+--- /dev/null
++++ b/tools/sync_data.sh
+@@ -0,0 +1,3 @@
++#!/bin/bash
++# Copy game data (textures, shaders, models) into the build folder.
++cd "$(dirname "$0")/.." && rsync -a data/ build/
+diff --git a/tools/tifo_gen.py b/tools/tifo_gen.py
+new file mode 100644
+index 0000000..6f6ed35
+--- /dev/null
++++ b/tools/tifo_gen.py
+@@ -0,0 +1,352 @@
++"""Banners (trapos), barra flags and the giant tifo, ported from Football Lab.
++
++Writes:
++  data/media/objects/stadiums/fx/fx.ase      quads in world coordinates
++  data/media/objects/stadiums/fx/fx.object   object file the match loads
++  data/media/textures/tifo/<name>.png        what the mesh loads (RGBA)
++  data/media/textures/tifo/<name>_mask.png   team-colour mask (L): 255 primary,
++                                             200 secondary, 150 lettering on
++                                             white (primary unless too pale),
++                                             0 keep the pixel
++The game recolours the masked pixels with the real team colours and animates
++them (src/onthepitch/stadiumfx.cpp): banners ripple, flags wave, the tifo is
++raised row by row.
++
++Stadium measurements (from test.ase): front fence at x = +-64 (ends, y in
+++-39) and y = +-44 (sides, x in +-59), 0.3 to 1.3 m high. End-stand rows go
++from x = 64 to 80.8 rising 0.3 m every 0.8 m.
++"""
++import math
++import os
++
++from PIL import Image, ImageDraw, ImageFont
++
++GREY = 205
++FONT = "/System/Library/Fonts/Avenir Next Condensed.ttc"
++HEAVY = 8
++
++# Football Lab banner colours: fans: [primary, secondary, primary, white]
++WHITE = (255, 255, 255)
++
++
++def font(size):
++    return ImageFont.truetype(FONT, size, index=HEAVY)
++
++
++def fit(draw, text, max_w, max_h):
++    size = max_h
++    while size > 10:
++        f = font(size)
++        b = draw.textbbox((0, 0), text, font=f, stroke_width=max(2, size // 12))
++        if b[2] - b[0] <= max_w and b[3] - b[1] <= max_h:
++            return f
++        size -= 2
++    return font(10)
++
++
++def text_centered(draw, box, text, f, fill, stroke, sw=None):
++    x0, y0, x1, y1 = box
++    if sw is None:
++        sw = max(2, f.size // 12)
++    b = draw.textbbox((0, 0), text, font=f, stroke_width=sw)
++    w, h = b[2] - b[0], b[3] - b[1]
++    draw.text((x0 + (x1 - x0 - w) / 2 - b[0], y0 + (y1 - y0 - h) / 2 - b[1]), text, font=f,
++              fill=fill, stroke_width=sw, stroke_fill=stroke)
++
++
++def banner(text, fixed=None, w=1024, h=192):
++    """Six vertical stripes (primary, secondary, primary, white...) and white text
++    with a black outline, as in Football Lab's makeBanners()."""
++    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
++    mask = Image.new("L", (w, h), 0)
++    d = ImageDraw.Draw(img)
++    m = ImageDraw.Draw(mask)
++    n = 6
++    for i in range(n):
++        x0, x1 = i * w // n, (i + 1) * w // n
++        slot = i % 4  # primary, secondary, primary, white
++        if fixed:
++            col = fixed[slot % len(fixed)]
++            d.rectangle([x0, 4, x1, h - 5], fill=col + (255,))
++        elif slot == 3:
++            d.rectangle([x0, 4, x1, h - 5], fill=WHITE + (255,))
++        else:
++            d.rectangle([x0, 4, x1, h - 5], fill=(GREY, GREY, GREY, 255))
++            m.rectangle([x0, 4, x1, h - 5], fill=255 if slot != 1 else 200)
++    # hem and rope eyelets
++    d.rectangle([0, 4, w, 12], fill=(240, 240, 236, 255))
++    m.rectangle([0, 4, w, 12], fill=0)
++    for x in range(20, w, 120):
++        d.ellipse([x - 5, 3, x + 5, 13], fill=(60, 60, 60, 255))
++    f = fit(d, text, w - 80, int(h * 0.62))
++    text_centered(d, (0, 10, w, h - 4), text, f, WHITE + (255,), (0, 0, 0, 255))
++    # text pixels keep their colour
++    tm = Image.new("L", (w, h), 0)
++    td = ImageDraw.Draw(tm)
++    text_centered(td, (0, 10, w, h - 4), text, f, 255, 255)
++    mask.paste(0, (0, 0), tm)
++    return img, mask
++
++
++def flag(w=256, h=288, cloth_h=180, stripes="h"):
++    """A barra flag on a pole. The pole runs down the left edge below the cloth
++    so it reaches the fans' hands."""
++    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
++    mask = Image.new("L", (w, h), 0)
++    d = ImageDraw.Draw(img)
++    m = ImageDraw.Draw(mask)
++    pole = 8
++    d.rectangle([2, 2, 2 + pole, h - 3], fill=(225, 225, 220, 255))
++    x0, x1, y0, y1 = 2 + pole, w - 3, 3, 3 + cloth_h
++    bands = 3
++    for i in range(bands):
++        if stripes == "h":
++            box = [x0, y0 + i * cloth_h // bands, x1, y0 + (i + 1) * cloth_h // bands]
++        else:
++            box = [x0 + i * (x1 - x0) // bands, y0, x0 + (i + 1) * (x1 - x0) // bands, y1]
++        d.rectangle(box, fill=(GREY, GREY, GREY, 255))
++        m.rectangle(box, fill=255 if i % 2 == 0 else 200)
++    return img, mask
++
++
++def tifo(text, w=2048, h=512):
++    """The giant card mosaic: big diagonal stripes in the two team colours,
++    a white band with the slogan, stars along the edges."""
++    img = Image.new("RGBA", (w, h), (GREY, GREY, GREY, 255))
++    mask = Image.new("L", (w, h), 255)
++    d = ImageDraw.Draw(img)
++    m = ImageDraw.Draw(mask)
++    step = 220
++    for k in range(-h // step - 2, w // step + 3):
++        if k % 2:
++            poly = [(k * step, h), (k * step + step, h), (k * step + step + h * 0.6, 0), (k * step + h * 0.6, 0)]
++            m.polygon(poly, fill=200)
++    band_y0, band_y1 = int(h * 0.30), int(h * 0.72)
++    d.rectangle([0, band_y0, w, band_y1], fill=WHITE + (255,))
++    m.rectangle([0, band_y0, w, band_y1], fill=0)
++    f = fit(d, text, w - 200, int((band_y1 - band_y0) * 0.92))
++    text_centered(d, (0, band_y0, w, band_y1), text, f, (GREY, GREY, GREY, 255), (GREY, GREY, GREY, 255), sw=0)
++    tm = Image.new("L", (w, h), 0)
++    text_centered(ImageDraw.Draw(tm), (0, band_y0, w, band_y1), text, f, 255, 255, sw=0)
++    mask.paste(150, (0, 0), tm)   # slogan letters: the game picks a colour that reads on white
++    # stars in white along the top and bottom stripes
++    for row_y in (int(h * 0.14), int(h * 0.86)):
++        for x in range(80, w, 160):
++            pts = []
++            for i in range(10):
++                a = -math.pi / 2 + i * math.pi / 5
++                r = 34 if i % 2 == 0 else 14
++                pts.append((x + math.cos(a) * r, row_y + math.sin(a) * r))
++            d.polygon(pts, fill=WHITE + (255,))
++            m.polygon(pts, fill=0)
++    # a faint card grid, so it reads as cards held up by people
++    grid = Image.new("RGBA", (w, h), (0, 0, 0, 0))
++    g = ImageDraw.Draw(grid)
++    for x in range(0, w, 16):
++        g.line([(x, 0), (x, h)], fill=(0, 0, 0, 40))
++    for y in range(0, h, 16):
++        g.line([(0, y), (w, y)], fill=(0, 0, 0, 40))
++    img = Image.alpha_composite(img, grid)
++    return img, mask
++
++
++# --- ASE writer -----------------------------------------------------------------
++
++class Quad:
++    def __init__(self, name, corners, material):
++        """corners: bottom-left, bottom-right, top-right, top-left (seen from the
++        front, i.e. from the pitch)."""
++        self.name = name
++        self.c = corners
++        self.material = material
++
++
++def sub(a, b):
++    return tuple(x - y for x, y in zip(a, b))
++
++
++def cross(a, b):
++    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
++
++
++def norm(v):
++    l = math.sqrt(sum(x * x for x in v)) or 1.0
++    return tuple(x / l for x in v)
++
++
++def ase_material(i, name, bitmap, selfillum=0.0):
++    return f"""	*MATERIAL {i} {{
++		*MATERIAL_NAME "{name}"
++		*MATERIAL_CLASS "Standard"
++		*MATERIAL_AMBIENT 0.5882	0.5882	0.5882
++		*MATERIAL_DIFFUSE 0.5882	0.5882	0.5882
++		*MATERIAL_SPECULAR 0.9000	0.9000	0.9000
++		*MATERIAL_SHINE 0.1000
++		*MATERIAL_SHINESTRENGTH 0.0500
++		*MATERIAL_TRANSPARENCY 0.0000
++		*MATERIAL_WIRESIZE 1.0000
++		*MATERIAL_SHADING Blinn
++		*MATERIAL_XP_FALLOFF 0.0000
++		*MATERIAL_SELFILLUM {selfillum:.4f}
++		*MATERIAL_FALLOFF In
++		*MATERIAL_XP_TYPE Filter
++		*MAP_DIFFUSE {{
++			*MAP_NAME "{name}"
++			*MAP_CLASS "Bitmap"
++			*MAP_SUBNO 1
++			*MAP_AMOUNT 1.0000
++			*BITMAP "{bitmap}"
++			*MAP_TYPE Screen
++			*BITMAP_FILTER Pyramidal
++		}}
++	}}
++"""
++
++
++def ase_geom(q):
++    bl, br, tr, tl = q.c
++    n = norm(cross(sub(br, bl), sub(tl, bl)))
++    # every quad must face the pitch (the renderer culls back faces); if it
++    # does not, swap left and right so the front and the text read correctly
++    cx, cy = (bl[0] + tr[0]) / 2, (bl[1] + tr[1]) / 2
++    if n[0] * -cx + n[1] * -cy < 0:
++        bl, br, tr, tl = br, bl, tl, tr
++        n = norm(cross(sub(br, bl), sub(tl, bl)))
++    v = [bl, br, tr, tl]
++    t = [(0, 0), (1, 0), (1, 1), (0, 1)]
++    faces = [(0, 1, 2), (0, 2, 3)]
++    out = [f"""*GEOMOBJECT {{
++	*NODE_NAME "{q.name}"
++	*NODE_TM {{
++		*NODE_NAME "{q.name}"
++		*INHERIT_POS 0 0 0
++		*INHERIT_ROT 0 0 0
++		*INHERIT_SCL 0 0 0
++		*TM_ROW0 1.0000	0.0000	0.0000
++		*TM_ROW1 0.0000	1.0000	0.0000
++		*TM_ROW2 0.0000	0.0000	1.0000
++		*TM_ROW3 0.0000	0.0000	0.0000
++		*TM_POS 0.0000	0.0000	0.0000
++	}}
++	*MESH {{
++		*TIMEVALUE 0
++		*MESH_NUMVERTEX 4
++		*MESH_NUMFACES 2
++		*MESH_VERTEX_LIST {{
++"""]
++    for i, p in enumerate(v):
++        out.append(f"			*MESH_VERTEX {i}	{p[0]:.4f}	{p[1]:.4f}	{p[2]:.4f}\n")
++    out.append("		}\n		*MESH_FACE_LIST {\n")
++    for i, f in enumerate(faces):
++        out.append(f"			*MESH_FACE {i}:    A: {f[0]} B: {f[1]} C: {f[2]} AB: 1 BC: 1 CA: 0	 *MESH_SMOOTHING 1 	*MESH_MTLID 0\n")
++    out.append("		}\n		*MESH_NUMTVERTEX 4\n		*MESH_TVERTLIST {\n")
++    for i, (u, vv) in enumerate(t):
++        out.append(f"			*MESH_TVERT {i}	{u:.4f}	{vv:.4f}	0.0000\n")
++    out.append("		}\n		*MESH_NUMTVFACES 2\n		*MESH_TFACELIST {\n")
++    for i, f in enumerate(faces):
++        out.append(f"			*MESH_TFACE {i}	{f[0]}	{f[1]}	{f[2]}\n")
++    out.append("		}\n		*MESH_NUMCVERTEX 0\n		*MESH_NORMALS {\n")
++    for i, f in enumerate(faces):
++        out.append(f"			*MESH_FACENORMAL {i}	{n[0]:.4f}	{n[1]:.4f}	{n[2]:.4f}\n")
++        for k in f:
++            out.append(f"				*MESH_VERTEXNORMAL {k}	{n[0]:.4f}	{n[1]:.4f}	{n[2]:.4f}\n")
++    out.append(f"""		}}
++	}}
++	*PROP_MOTIONBLUR 0
++	*PROP_CASTSHADOW 0
++	*PROP_RECVSHADOW 1
++	*MATERIAL_REF {q.material}
++}}
++""")
++    return "".join(out)
++
++
++def end_quad(name, side, y0, y1, z0, z1, x, material):
++    """Vertical quad facing the pitch on an end (side = -1 home end, +1 away end)."""
++    if side < 0:   # faces +x: seen from the pitch, left is +y
++        return Quad(name, [(x, y1, z0), (x, y0, z0), (x, y0, z1), (x, y1, z1)], material)
++    return Quad(name, [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], material)
++
++
++def build(media):
++    tex_dir = os.path.join(media, "textures", "tifo")
++    obj_dir = os.path.join(media, "objects", "stadiums", "fx")
++    os.makedirs(tex_dir, exist_ok=True)
++    os.makedirs(obj_dir, exist_ok=True)
++
++    textures = {
++        "banner_vamos_local": banner("VAMOS LOCAL"),
++        "banner_barra_local": banner("LA BARRA LOCAL"),
++        "banner_rival": banner("RIVAL"),
++        "banner_aguante_rival": banner("AGUANTE RIVAL"),
++        "banner_local_de_mi_vida": banner("LOCAL DE MI VIDA", w=1536),
++        # Football Lab keeps this one yellow and dark green whoever plays
++        "banner_siempre_contigo": banner("SIEMPRE CONTIGO", fixed=[(244, 211, 60), (23, 78, 65)], w=1536),
++        "flag_home": flag(stripes="h"),
++        "flag_away": flag(stripes="v"),
++        "tifo_home": tifo("LA BARRA LOCAL"),
++        "tifo_away": tifo("AGUANTE RIVAL"),
++    }
++    names = list(textures)
++    for name, (img, mask) in textures.items():
++        img.save(os.path.join(tex_dir, name + ".png"))
++        mask.save(os.path.join(tex_dir, name + "_mask.png"))
++    mat = {name: i for i, name in enumerate(names)}
++
++    quads = []
++    # banners on the end fences: three per end, 9 m x 1.6 m, hanging from the rail
++    for side, texts in ((-1, ["banner_vamos_local", "banner_barra_local", "banner_vamos_local"]),
++                        (1, ["banner_rival", "banner_aguante_rival", "banner_rival"])):
++        x = side * 63.92
++        for k, yc in enumerate((-12.0, 0.0, 12.0)):
++            quads.append(end_quad(f"fx_banner_{'home' if side < 0 else 'away'}_{k}", side,
++                                  yc - 4.5, yc + 4.5, 0.02, 1.62 * 0.85, x, mat[texts[k]]))
++    # banners on the far side fence (the one the TV camera faces), 14 m each
++    y = 43.92
++    for name, xc in (("banner_local_de_mi_vida", -16.0), ("banner_siempre_contigo", 16.0)):
++        quads.append(Quad("fx_" + name, [(xc - 7, y, 0.02), (xc + 7, y, 0.02), (xc + 7, y, 1.36), (xc - 7, y, 1.36)], mat[name]))
++    # big flags in the barras, above the fans' heads
++    flag_spots = [(66.4, -27), (69.6, -9), (66.4, 9), (69.6, 27), (73.6, -18), (73.6, 18), (76.8, 0)]
++    for side, fname in ((-1, "flag_home"), (1, "flag_away")):
++        for k, (xa, yc) in enumerate(flag_spots):
++            row_z = (xa - 64.0) / 0.8 * 0.3
++            z0 = row_z + 1.2
++            quads.append(end_quad(f"fx_flag_{'home' if side < 0 else 'away'}_{k}", side,
++                                  yc - 1.5, yc + 1.5, z0, z0 + 3.4, side * xa, mat[fname]))
++    # the giant tifo lies on the end-stand rows, just above the fans' heads
++    for side, tname in ((-1, "tifo_home"), (1, "tifo_away")):
++        xb, xt = 64.6 * side, 80.4 * side
++        zb, zt = 2.0, 2.0 + (80.4 - 64.6) * 0.375
++        y0, y1 = -36.0, 36.0
++        if side < 0:
++            corners = [(xb, y1, zb), (xb, y0, zb), (xt, y0, zt), (xt, y1, zt)]
++        else:
++            corners = [(xb, y0, zb), (xb, y1, zb), (xt, y1, zt), (xt, y0, zt)]
++        quads.append(Quad(f"fx_{tname}", corners, mat[tname]))
++
++    with open(os.path.join(obj_dir, "fx.ase"), "w") as f:
++        f.write("*3DSMAX_ASCIIEXPORT	200\n*COMMENT \"tools/tifo_gen.py\"\n")
++        f.write("*SCENE {\n	*SCENE_FILENAME \"fx\"\n	*SCENE_FIRSTFRAME 0\n	*SCENE_LASTFRAME 100\n	*SCENE_FRAMESPEED 30\n	*SCENE_TICKSPERFRAME 160\n	*SCENE_BACKGROUND_STATIC 0.0000	0.0000	0.0000\n	*SCENE_AMBIENT_STATIC 0.0000	0.0000	0.0000\n}\n")
++        f.write(f"*MATERIAL_LIST {{\n	*MATERIAL_COUNT {len(names)}\n")
++        for name in names:
++            f.write(ase_material(mat[name], name, f"media/textures/tifo/{name}.png"))
++        f.write("}\n")
++        for q in quads:
++            f.write(ase_geom(q))
++    with open(os.path.join(obj_dir, "fx.object"), "w") as f:
++        f.write("""<object>
++
++	<geometry>
++		<filename>fx.ase</filename>
++		<name>stadium fx</name>
++		<position>0, 0, 0</position>
++		<rotation>0, 0, 0, 0</rotation>
++		<properties>
++			<physicable>false</physicable>
++			<movable>false</movable>
++		</properties>
++	</geometry>
++
++</object>
++""")
++    return names, len(quads)

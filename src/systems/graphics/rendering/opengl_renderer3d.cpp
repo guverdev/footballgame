@@ -15,6 +15,10 @@
 // this work is public domain. the code is undocumented, scruffy, untested, and should generally not be used for anything important.
 // i do not offer support, so don't ask. to be used for inspiration :)
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/threading.h>
+#endif
+#include <sys/statvfs.h>
 #include "opengl_renderer3d.hpp"
 
 #ifdef __APPLE__
@@ -70,7 +74,126 @@ struct GLfunctions {
   OpenGLRenderer3D::~OpenGLRenderer3D() {
   };
 
+  // Debug and test aid: GF_SHOT_DIR=<folder> saves the screen as BMP every
+  // GF_SHOT_EVERY_MS milliseconds (default 2000). F11 saves one frame on demand.
+  static bool screenshotRequested = false;
+
+  // Hackathon Ready Set Go (onthepitch/hackathon.cpp): weather and the 1994 grade for the
+  // postprocess shader, and the recorder of the "Gol Benchips" clip.
+  float g_hackRain = 0.0f;
+  float g_hackSepia = 0.0f;
+  char g_hackRecordDir[512] = "";
+  volatile int g_hackRecordOn = 0;
+
+  void RequestScreenshot() { screenshotRequested = true; }
+
+  static void SaveScreenshot(int width, int height, const std::string &path) {
+    std::vector<unsigned char> pixels(width * height * 4);
+    mapping.glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    mapping.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, &pixels[0]);
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ABGR8888);
+    if (!surface) return;
+    for (int y = 0; y < height; y++) {
+      memcpy((unsigned char*)surface->pixels + y * surface->pitch, &pixels[(height - 1 - y) * width * 4], width * 4);
+      // the 3D pass leaves alpha at 0: an image viewer would show the scene as blank paper
+      unsigned char *row = (unsigned char*)surface->pixels + y * surface->pitch;
+      for (int x = 0; x < width; x++) row[x * 4 + 3] = 255;
+    }
+    SDL_SaveBMP(surface, path.c_str());
+    SDL_FreeSurface(surface);
+  }
+
+  // a frame of the clip, shrunk (box average) to at most 1280 px wide, or 640 when the
+  // disk is nearly full: the frames are BMP files on disk until ffmpeg turns them into the video
+  static void SaveHalfFrame(int width, int height, const std::string &path) {
+    static std::vector<unsigned char> pixels;
+    pixels.resize(width * height * 4);
+    mapping.glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    mapping.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, &pixels[0]);
+    int n = 1;
+    while (width / n > 1280) n++;
+    struct statvfs disk;
+    if (statvfs(g_hackRecordDir, &disk) == 0 && (double)disk.f_bavail * disk.f_frsize < 2.5e9) {
+      while (width / n > 640) n++;
+    }
+    int w = width / n, h = height / n;
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 24, SDL_PIXELFORMAT_BGR24);
+    if (!surface) return;
+    for (int y = 0; y < h; y++) {
+      unsigned char *dst = (unsigned char*)surface->pixels + y * surface->pitch;
+      for (int x = 0; x < w; x++) {
+        int sum[3] = { 0, 0, 0 };
+        for (int j = 0; j < n; j++) {
+          const unsigned char *row = &pixels[((height - 1 - (y * n + j)) * width + x * n) * 4];
+          for (int i = 0; i < n; i++) {
+            sum[0] += row[i * 4]; sum[1] += row[i * 4 + 1]; sum[2] += row[i * 4 + 2];
+          }
+        }
+        dst[x * 3 + 2] = (unsigned char)(sum[0] / (n * n));
+        dst[x * 3 + 1] = (unsigned char)(sum[1] / (n * n));
+        dst[x * 3 + 0] = (unsigned char)(sum[2] / (n * n));
+      }
+    }
+    SDL_SaveBMP(surface, path.c_str());
+    SDL_FreeSurface(surface);
+  }
+
   void OpenGLRenderer3D::SwapBuffers() {
+#ifdef __EMSCRIPTEN__
+    {
+      static unsigned long since = SDL_GetTicks();
+      static int frames = 0;
+      if (++frames == 300) {
+        unsigned long now = SDL_GetTicks();
+        printf("GFFPS %.1f\n", 300000.0f / (float)(now - since + 1));
+        since = now;
+        frames = 0;
+      }
+    }
+#endif
+    swappedThisStep = true;
+    static const char *shotDir = getenv("GF_SHOT_DIR");
+    static int shotEvery = getenv("GF_SHOT_EVERY_MS") ? atoi(getenv("GF_SHOT_EVERY_MS")) : 2000;
+    static unsigned long lastShot = 0;
+    static int shotCount = 0;
+    unsigned long now = EnvironmentManager::GetInstance().GetTime_ms();
+    bool timed = shotDir && now - lastShot >= (unsigned long)shotEvery;
+    // GF_FPS=1: frames per second on stdout every 5 s
+    static bool fpsLog = getenv("GF_FPS") != 0;
+    static unsigned long fpsStart = 0;
+    static int fpsFrames = 0;
+    if (fpsLog) {
+      if (fpsStart == 0) fpsStart = now;
+      fpsFrames++;
+      if (now - fpsStart >= 5000) {
+        printf("GFFPS %.1f\n", fpsFrames * 1000.0f / (now - fpsStart));
+        fflush(stdout);
+        fpsStart = now;
+        fpsFrames = 0;
+      }
+    }
+    if (timed || screenshotRequested) {
+      std::string dir = shotDir ? shotDir : ".";
+      char name[64];
+      snprintf(name, sizeof(name), "/shot_%05d.bmp", shotCount++);
+      SaveScreenshot(context_width, context_height, dir + name);
+      lastShot = now;
+      screenshotRequested = false;
+    }
+    // the clip: 20 frames per second while the replay of a penalty goal runs
+    static unsigned long lastClipFrame = 0;
+    static int clipFrames = 0;
+    static int clipWasOn = 0;
+    if (g_hackRecordOn) {
+      if (!clipWasOn) { clipFrames = 0; lastClipFrame = 0; }
+      if (now - lastClipFrame >= 50 && clipFrames < 300) {
+        char name[64];
+        snprintf(name, sizeof(name), "/f_%05d.bmp", clipFrames++);
+        SaveHalfFrame(context_width, context_height, std::string(g_hackRecordDir) + name);
+        lastClipFrame = now;
+      }
+    }
+    clipWasOn = g_hackRecordOn;
     SDL_GL_SwapWindow(window);
   }
 
@@ -362,6 +485,14 @@ struct GLfunctions {
 
     SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
 
+#ifdef __APPLE__
+    // macOS only offers GLSL 150 (#version 150 shaders) in a 3.2+ core profile.
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#endif
+
     //SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     //SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
     //SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -383,6 +514,9 @@ struct GLfunctions {
                                 SDL_WINDOW_OPENGL /* | SDL_RESIZABLE*/ |
                                 (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     context = SDL_GL_CreateContext(window);
+    // the game reads key states, never typed text: with text input on, macOS routes every key
+    // through the input method (accent picker on a held key, lost key-up events)
+    SDL_StopTextInput();
 
 
     //    *reinterpret_cast<void**>(&(mapping.func)) =
@@ -396,10 +530,19 @@ struct GLfunctions {
       printf("Couldn't load GL function %s: %s\n", #func, SDL_GetError()); \
       SDL_SetError("Couldn't load GL function %s: %s\n", #func,            \
                    SDL_GetError());                                        \
-      exit(1);                                                             \
+      GF_GL_MISSING(ret, func, params);                                    \
     }                                                                      \
   } while (0);
+#ifdef __EMSCRIPTEN__
+// WebGL 2 has no fixed pipeline, and a few calls of it are still in the code (an error and
+// nothing else on a core profile). Each missing name gets a function of its own type that does
+// nothing: wasm traps on an indirect call through the wrong type.
+#define GF_GL_MISSING(ret, func, params) mapping.func = [] params -> ret { return (ret)0; }
+#else
+#define GF_GL_MISSING(ret, func, params) exit(1)
+#endif
 #include "sdl_glfuncs.h"
+#undef GF_GL_MISSING
 #undef SDL_PROC
 
     std::string glVersionString = (char*)mapping.glGetString(GL_VERSION);
@@ -493,7 +636,9 @@ struct GLfunctions {
     //mapping.glEnable(GL_COLOR_MATERIAL);
     //mapping.glColorMaterial(GL_FRONT, GL_AMBIENT_AND_DIFFUSE);
 
+#ifndef __EMSCRIPTEN__
     mapping.glDisable(GL_MULTISAMPLE);
+#endif
     mapping.glCullFace(GL_BACK);
 
 
@@ -521,7 +666,9 @@ struct GLfunctions {
     mapping.glClearDepth(1.0);
     mapping.glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
+#ifndef __EMSCRIPTEN__
     mapping.glDisable(GL_MULTISAMPLE);
+#endif
 
     return true;
   }
@@ -997,11 +1144,16 @@ struct GLfunctions {
         // the next 2 statements, as well as the invalidate_bit stuff in the 3rd statement, should do the same thing: orphaning the vertexbuffer.
         // however, on my current AMD (HD 6850), only the first seems to actually work! is this an AMD driver bug? can't find anything about it on the interwebz..
 
+#ifdef __EMSCRIPTEN__
+        // WebGL has no unsynchronized buffer mapping: one upload that replaces the storage
+        mapping.glBufferData(GL_ARRAY_BUFFER, verticesDataSize * sizeof(float), vertices, GL_DYNAMIC_DRAW);
+#else
         mapping.glBufferData(GL_ARRAY_BUFFER, verticesDataSize * sizeof(float), NULL, GL_DYNAMIC_DRAW);
         //glInvalidateBufferData(vertexBufferID.bufferID);
         float *ptr = (float*)mapping.glMapBufferRange(GL_ARRAY_BUFFER, 0, verticesDataSize * sizeof(float), GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT); // GL_MAP_INVALIDATE_BUFFER_BIT | GL_MAP_INVALIDATE_RANGE_BIT |
         memcpy(ptr, vertices, verticesDataSize * sizeof(float));
         mapping.glUnmapBuffer(GL_ARRAY_BUFFER);
+#endif
 
   //      glBufferData(GL_ARRAY_BUFFER, verticesDataSize * sizeof(float), vertices, GL_DYNAMIC_DRAW);
 
@@ -1476,7 +1628,12 @@ struct GLfunctions {
     switch (pixelFormat) {
 
       case e_InternalPixelFormat_RGB8:      format = GL_RGB8; break;
+#ifdef __EMSCRIPTEN__
+      // SRGB8 has no mipmap generation in WebGL 2; the texture carries an alpha channel instead.
+      case e_InternalPixelFormat_SRGB8:     format = GL_SRGB8_ALPHA8; break;
+#else
       case e_InternalPixelFormat_SRGB8:     format = GL_SRGB8; break;
+#endif
       case e_InternalPixelFormat_RGB16:     format = GL_RGB16; break;
       case e_InternalPixelFormat_RGBA4:     format = GL_RGBA4; break;
       case e_InternalPixelFormat_RGBA8:     format = GL_RGBA8; break;
@@ -1485,10 +1642,18 @@ struct GLfunctions {
       case e_InternalPixelFormat_RGBA16F:   format = GL_RGBA16F; break;
       case e_InternalPixelFormat_RGBA32F:   format = GL_RGBA32F; break;
       case e_InternalPixelFormat_RGB5_A1:   format = GL_RGB5_A1; break;
+#ifdef __EMSCRIPTEN__
+      case e_InternalPixelFormat_DepthComponent:    format = GL_DEPTH_COMPONENT24; break;
+#else
       case e_InternalPixelFormat_DepthComponent:    format = GL_DEPTH_COMPONENT; break;
+#endif
       case e_InternalPixelFormat_DepthComponent16:  format = GL_DEPTH_COMPONENT16; break;
       case e_InternalPixelFormat_DepthComponent24:  format = GL_DEPTH_COMPONENT24; break;
+#ifdef __EMSCRIPTEN__
+      case e_InternalPixelFormat_DepthComponent32:  format = GL_DEPTH_COMPONENT24; break;
+#else
       case e_InternalPixelFormat_DepthComponent32:  format = GL_DEPTH_COMPONENT32; break;
+#endif
       case e_InternalPixelFormat_DepthComponent32F: format = GL_DEPTH_COMPONENT32F; break;
       case e_InternalPixelFormat_StencilIndex8: format = GL_STENCIL_INDEX8; break;
     }
@@ -1545,7 +1710,28 @@ struct GLfunctions {
     }
 
     if (!multisample) {
+#ifdef __EMSCRIPTEN__
+      // WebGL 2 checks that internal format, format and type belong together, even with no data.
+      GLenum dataType = GL_UNSIGNED_BYTE;
+      GLenum dataFormat = GetGLPixelFormat(pixelFormat);
+      switch (internalPixelFormat) {
+        case e_InternalPixelFormat_RGBA16F: dataType = GL_HALF_FLOAT; dataFormat = GL_RGBA; break;
+        case e_InternalPixelFormat_RGBA32F: dataType = GL_FLOAT; dataFormat = GL_RGBA; break;
+        case e_InternalPixelFormat_DepthComponent16: dataType = GL_UNSIGNED_SHORT; break;
+        case e_InternalPixelFormat_DepthComponent:
+        case e_InternalPixelFormat_DepthComponent24:
+        case e_InternalPixelFormat_DepthComponent32: dataType = GL_UNSIGNED_INT; break;
+        case e_InternalPixelFormat_DepthComponent32F: dataType = GL_FLOAT; break;
+        case e_InternalPixelFormat_SRGB8: dataFormat = GL_RGBA; texKind[texID] = 4; break;
+        case e_InternalPixelFormat_RGBA8:
+        case e_InternalPixelFormat_SRGBA8: dataFormat = GL_RGBA; texKind[texID] = 4; break;
+        case e_InternalPixelFormat_RGB8: dataFormat = GL_RGB; texKind[texID] = 3; break;
+        default: break;
+      }
+      mapping.glTexImage2D(GL_TEXTURE_2D, 0, GetGLInternalPixelFormat(internalPixelFormat), width, height, 0, dataFormat, dataType, NULL);
+#else
       mapping.glTexImage2D(GL_TEXTURE_2D, 0, GetGLInternalPixelFormat(internalPixelFormat), width, height, 0, GetGLPixelFormat(pixelFormat), GL_UNSIGNED_BYTE, NULL);
+#endif
     } else {
       // todo: needs opengl 3.2 libs!
       //glTexImage2DMultiSample(GL_TEXTURE_2D_MULTISAMPLE_ARRAY, 5, GetGLInternalPixelFormat(internalPixelFormat), width, height, GL_TRUE);
@@ -1569,6 +1755,9 @@ struct GLfunctions {
     int width = source->w;
     int height = source->h;
 
+#ifdef __EMSCRIPTEN__
+    texKind[(GLuint)textureID] = (internalPixelFormat == e_InternalPixelFormat_RGB8) ? 3 : 4;
+#endif
     SDL_LockSurface(source);
     mapping.glTexImage2D(GL_TEXTURE_2D, 0, GetGLInternalPixelFormat(internalPixelFormat), width, height, 0, GetGLPixelFormat(pixelFormat), GL_UNSIGNED_BYTE, source->pixels);
     SDL_UnlockSurface(source);
@@ -1627,6 +1816,29 @@ struct GLfunctions {
     int h = source->h;
 
   SDL_LockSurface(source);
+#ifdef __EMSCRIPTEN__
+  // WebGL refuses data whose channels differ from the texture's: convert by what each one holds
+  int texChannels = texKind.count((GLuint)textureID) ? texKind[(GLuint)textureID] : 0;
+  int srcChannels = source->format->BytesPerPixel;
+  if (texChannels == 4 && srcChannels == 4) {
+    mapping.glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, source->pixels);
+  } else if ((texChannels == 4 || texChannels == 3) && (srcChannels == 3 || srcChannels == 4) && texChannels != srcChannels) {
+    std::vector<unsigned char> fit((size_t)w * h * texChannels);
+    for (int row = 0; row < h; row++) {
+      const unsigned char *in = (const unsigned char*)source->pixels + (size_t)row * source->pitch;
+      unsigned char *outRow = &fit[(size_t)row * w * texChannels];
+      for (int col = 0; col < w; col++) {
+        outRow[col * texChannels + 0] = in[col * srcChannels + 0];
+        outRow[col * texChannels + 1] = in[col * srcChannels + 1];
+        outRow[col * texChannels + 2] = in[col * srcChannels + 2];
+        if (texChannels == 4) outRow[col * 4 + 3] = 255;
+      }
+    }
+    mapping.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    mapping.glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, texChannels == 4 ? GL_RGBA : GL_RGB, GL_UNSIGNED_BYTE, &fit[0]);
+    mapping.glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  } else
+#endif
   mapping.glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, type2, GL_UNSIGNED_BYTE,
           source->pixels);
   SDL_UnlockSurface(source);
@@ -1656,6 +1868,9 @@ struct GLfunctions {
 
   void OpenGLRenderer3D::DeleteTexture(int textureID) {
     GLuint texID = textureID;
+#ifdef __EMSCRIPTEN__
+    texKind.erase(texID);
+#endif
     //printf("deleting tex id: %i\n", textureID);
     mapping.glDeleteTextures(1, &texID);
   }
@@ -1696,8 +1911,14 @@ struct GLfunctions {
     switch (targetAttachment) {
 
       case e_TargetAttachment_None:    target = GL_NONE; break;
+#ifdef __EMSCRIPTEN__
+      // WebGL names the canvas buffer GL_BACK only
+      case e_TargetAttachment_Front:   target = GL_BACK; break;
+      case e_TargetAttachment_Back:    target = GL_BACK; break;
+#else
       case e_TargetAttachment_Front:   target = GL_FRONT_LEFT; break;
       case e_TargetAttachment_Back:    target = GL_BACK_LEFT; break;
+#endif
       case e_TargetAttachment_Depth:   target = GL_DEPTH_ATTACHMENT; break;
       case e_TargetAttachment_Stencil: target = GL_STENCIL_ATTACHMENT; break;
       case e_TargetAttachment_Color0:  target = GL_COLOR_ATTACHMENT0; break;
@@ -1817,6 +2038,23 @@ struct GLfunctions {
       source_flat.append("\n");
     }
 
+#ifdef __EMSCRIPTEN__
+    // WebGL 2 speaks GLSL ES 3.00: another version line, declared precisions, and the fragment
+    // outputs carry their own location (no glBindFragDataLocation there).
+    size_t versionAt = source_flat.find("#version 150");
+    if (versionAt != std::string::npos) {
+      source_flat.erase(0, versionAt);  // GLSL ES wants the version on the very first line
+      versionAt = 0;
+      source_flat.replace(versionAt, 12, "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler2DShadow;\n#define GF_WEBGL 1");
+    }
+    const char *outputs[4] = { "stdout0", "stdout1", "stdout2", "stdout" };
+    const char *locations[4] = { "0", "1", "2", "0" };
+    for (int i = 0; i < 4; i++) {
+      std::string declaration = std::string("out vec4 ") + outputs[i] + ";";
+      size_t at = source_flat.find(declaration);
+      if (at != std::string::npos) source_flat.insert(at, std::string("layout(location = ") + locations[i] + ") ");
+    }
+#endif
    	const char *sourceChar = source_flat.c_str();
    	mapping.glShaderSource(shaderID, 1, &sourceChar, NULL);
     mapping.glCompileShader(shaderID);
@@ -1966,6 +2204,12 @@ struct GLfunctions {
 
   }
 
+#ifdef __EMSCRIPTEN__
+#define GF_BIND_FRAG_DATA(program, location, name) do {} while (0)  // set in the source by LoadGLShader
+#else
+#define GF_BIND_FRAG_DATA(program, location, name) mapping.glBindFragDataLocation(program, location, name)
+#endif
+
   void OpenGLRenderer3D::LoadShader(const std::string &name, const std::string &filename) {
     GLint info;
 
@@ -1994,7 +2238,7 @@ struct GLfunctions {
 
     if (name == "zphase") {
       mapping.glBindAttribLocation(shader.programID, 0, "position");
-      mapping.glBindFragDataLocation(shader.programID, 0, "stdout");
+      GF_BIND_FRAG_DATA(shader.programID, 0, "stdout");
     }
     if (name == "simple") {
       mapping.glBindAttribLocation(shader.programID, 0, "position");
@@ -2002,25 +2246,25 @@ struct GLfunctions {
       mapping.glBindAttribLocation(shader.programID, 2, "texcoord");
       mapping.glBindAttribLocation(shader.programID, 3, "tangent");
       mapping.glBindAttribLocation(shader.programID, 4, "bitangent");
-      mapping.glBindFragDataLocation(shader.programID, 0, "stdout0");
-      mapping.glBindFragDataLocation(shader.programID, 1, "stdout1");
-      mapping.glBindFragDataLocation(shader.programID, 2, "stdout2");
+      GF_BIND_FRAG_DATA(shader.programID, 0, "stdout0");
+      GF_BIND_FRAG_DATA(shader.programID, 1, "stdout1");
+      GF_BIND_FRAG_DATA(shader.programID, 2, "stdout2");
     }
     if (name == "ambient") {
       mapping.glBindAttribLocation(shader.programID, 0, "position");
-      mapping.glBindFragDataLocation(shader.programID, 0, "stdout");
+      GF_BIND_FRAG_DATA(shader.programID, 0, "stdout");
     }
     if (name == "lighting") {
-      mapping.glBindFragDataLocation(shader.programID, 0, "stdout0");
-      mapping.glBindFragDataLocation(shader.programID, 1, "stdout1");
+      GF_BIND_FRAG_DATA(shader.programID, 0, "stdout0");
+      GF_BIND_FRAG_DATA(shader.programID, 1, "stdout1");
     }
     if (name == "postprocess") {
       mapping.glBindAttribLocation(shader.programID, 0, "position");
-      mapping.glBindFragDataLocation(shader.programID, 0, "stdout");
+      GF_BIND_FRAG_DATA(shader.programID, 0, "stdout");
     }
   if (name == "overlay") {
     mapping.glBindAttribLocation(shader.programID, 0, "vertex");
-    mapping.glBindFragDataLocation(shader.programID, 0, "stdout");
+    GF_BIND_FRAG_DATA(shader.programID, 0, "stdout");
   }
 
     mapping.glLinkProgram(shader.programID);
@@ -2083,6 +2327,9 @@ struct GLfunctions {
   }
 
   void OpenGLRenderer3D::SetFramebufferGammaCorrection(bool onOff) {
+#ifdef __EMSCRIPTEN__
+    return;  // no such switch in WebGL: postprocess.frag encodes the gamma itself
+#endif
     if (onOff) {
       mapping.glEnable(GL_FRAMEBUFFER_SRGB);
     } else {
@@ -2243,7 +2490,9 @@ struct GLfunctions {
 
   // thread main loop
 
-  void OpenGLRenderer3D::operator()() {
+  // The loop in three parts, so a browser can run it one step per animation frame.
+
+  void OpenGLRenderer3D::LoopBegin() {
     Log(e_Notice, "OpenGLRenderer3D", "operator()()", "Starting OpenGLRenderer3D thread");
 
     SDL_Init(SDL_INIT_VIDEO);
@@ -2255,48 +2504,66 @@ struct GLfunctions {
       printf("IMG_Init: Failed to init required jpg and png support!\n");
       printf("IMG_Init: %s\n", IMG_GetError());
     }
+  }
 
+  void OpenGLRenderer3D::LoopEvents() {
     SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+
+      // context losing/gaining focus
+      if (event.type == SDL_WINDOWEVENT) {
+        if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+          contextIsActive = false;
+        }
+        else if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
+          contextIsActive = true;
+        }
+      }
+
+      switch (event.type) {
+        case SDL_QUIT:
+          EnvironmentManager::GetInstance().SignalQuit();
+          break;
+        case SDL_KEYDOWN:
+          switch(event.key.keysym.sym) {
+            case SDLK_F12:
+              EnvironmentManager::GetInstance().SignalQuit();
+              break;
+            case SDLK_F11:
+              RequestScreenshot();
+              break;
+            default:
+              break;
+          }
+          break;
+        default:
+          break;
+      }
+
+      if (contextIsActive) { // context must be active
+        UserEventManager::GetInstance().InputSDLEvent(event);
+      }
+
+    }
+  }
+
+  void OpenGLRenderer3D::LoopEnd() {
+    Exit();
+
+    IMG_Quit();
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+
+    Log(e_Notice, "OpenGLRenderer3D", "operator()()", "Shutting down OpenGLRenderer3D thread");
+
+    if (messageQueue.GetPending() > 0) Log(e_Error, "OpenGLRenderer3D", "operator()()", int_to_str(messageQueue.GetPending()) + " messages left on quit!");
+  }
+
+  void OpenGLRenderer3D::operator()() {
+    LoopBegin();
 
     bool quit = false;
     while (!quit) {
-
-      // process messages
-
-      while (SDL_PollEvent(&event)) {
-
-        // context losing/gaining focus
-        if (event.type == SDL_WINDOWEVENT) {
-          if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
-            contextIsActive = false;
-          }
-          else if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
-            contextIsActive = true;
-          }
-        }
-
-        switch (event.type) {
-          case SDL_QUIT:
-            EnvironmentManager::GetInstance().SignalQuit();
-            break;
-          case SDL_KEYDOWN:
-            switch(event.key.keysym.sym) {
-              case SDLK_F12:
-                EnvironmentManager::GetInstance().SignalQuit();
-                break;
-              default:
-                break;
-            }
-            break;
-          default:
-            break;
-        }
-
-        if (contextIsActive) { // context must be active
-          UserEventManager::GetInstance().InputSDLEvent(event);
-        }
-
-      }
+      LoopEvents();
 
       // todo: manual joy handling? see joy init in usereventmanager
       // SDL_JoystickUpdate();
@@ -2307,17 +2574,49 @@ struct GLfunctions {
         if (!message->Handle(this)) quit = true;
         message.reset();
       }
-
     }
 
-    Exit();
+    LoopEnd();
+  }
 
-    IMG_Quit();
-    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+  // One animation frame in the browser: the events, then the render commands that are waiting,
+  // up to the frame's swap or a time budget. Never waits for a message.
+  bool OpenGLRenderer3D::StepOnMainThread(bool first) {
+    if (first) LoopBegin();
+    LoopEvents();
 
-    Log(e_Notice, "OpenGLRenderer3D", "operator()()", "Shutting down OpenGLRenderer3D thread");
+    swappedThisStep = false;
+    unsigned long started = SDL_GetTicks();
+    bool quit = false;
+    // The browser shows the canvas every time this returns, so a frame that has started is
+    // finished here: with the queue empty it waits for the game thread to send the rest, as long
+    // as commands keep coming (a gap of 8 ms means loading, not drawing) and for 60 ms at most.
+    // While it waits it serves the calls the other threads pass to this one (files, sound).
+    unsigned long lastCommand = started;
+    while (!quit && !swappedThisStep) {
+      unsigned long now = SDL_GetTicks();
+      bool isMessage = false;
+      boost::intrusive_ptr<Command> message = messageQueue.GetMessage(isMessage);
+      if (!isMessage) {
+        if (!frameOpen || now - lastCommand >= 8 || now - started >= 60) break;
+#ifdef __EMSCRIPTEN__
+        emscripten_main_thread_process_queued_calls();
+#endif
+        continue;
+      }
+      frameOpen = true;
+      lastCommand = now;
+      if (!message->Handle(this)) quit = true;
+      message.reset();
+      if (now - started >= 60) break;
+    }
+    if (swappedThisStep) frameOpen = false;
 
-    if (messageQueue.GetPending() > 0) Log(e_Error, "OpenGLRenderer3D", "operator()()", int_to_str(messageQueue.GetPending()) + " messages left on quit!");
+    if (quit) {
+      LoopEnd();
+      return false;
+    }
+    return true;
   }
 
 }

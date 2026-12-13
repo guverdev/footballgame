@@ -1,0 +1,2 @@
+messi_kit0.png messi_kit0_mask.png
+messi_kit1.png messi_kit1_mask.png

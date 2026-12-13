@@ -69,7 +69,40 @@ void ReplayPage::Autorun(int replayHistoryOffset_ms, bool stayInReplay) {
   this->stayInReplay = stayInReplay;
 }
 
+void ReplayPage::AutorunGoal(unsigned long goalTime_ms) {
+  goalMode = true;
+  autoRun = false;
+  stayInReplay = true;
+  this->goalTime_ms = goalTime_ms;
+  goalViewTime_ms = clamp((signed long)goalTime_ms - 4500, (signed long)minTime_ms, (signed long)maxTime_ms);
+  lastReal_ms = EnvironmentManager::GetInstance().GetTime_ms();
+}
+
+void ReplayPage::ProcessGoalReplay() {
+  unsigned long now = EnvironmentManager::GetInstance().GetTime_ms();
+  unsigned long dt = std::min(now - lastReal_ms, (unsigned long)100);
+  lastReal_ms = now;
+  // the build-up a little slow, the finish slower and from behind the goal
+  bool finish = goalViewTime_ms >= (double)goalTime_ms - 1000.0;
+  goalViewTime_ms += dt * (finish ? 0.45 : 0.75);
+  double end = std::min((double)goalTime_ms + 1200.0, (double)maxTime_ms);
+  if (goalViewTime_ms >= end) {
+    GoBack();
+    return;
+  }
+  match->replayState.Lock();
+  match->replayState->viewTime_ms = (unsigned long)goalViewTime_ms;
+  match->replayState->cam = finish ? 5 : 4;
+  match->replayState->modifierValue = 0.0f;
+  match->replayState->dirty = true;
+  match->replayState.Unlock();
+}
+
 void ReplayPage::Process() {
+  if (goalMode) {
+    ProcessGoalReplay();
+    return;
+  }
   if (autoRun) {
     Vector3 direction;
     direction.coords[0] = 0.5f;
@@ -129,6 +162,11 @@ void ReplayPage::ProcessJoystickEvent(JoystickEvent *event) {
 }
 
 void ReplayPage::ProcessInput(const Vector3 &direction, bool button1, bool button2) {
+
+  if (goalMode) {
+    if (button1 || button2) GoBack(); // skip the goal replay
+    return;
+  }
 
   // autorun
   if (button2 && autoRun == false) {

@@ -1,0 +1,3 @@
+cr7_kit0.png cr7_kit0_mask.png
+cr7_kit1.png cr7_kit1_mask.png
+cr7_kit2.png cr7_kit2_mask.png

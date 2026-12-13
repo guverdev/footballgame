@@ -19,6 +19,8 @@
 #define _HPP_GRAPHICS3D_OPENGL
 
 #include "interface_renderer3d.hpp"
+#include <set>
+#include <map>
 
 #ifdef WIN32
 #include <SDL2/SDL_syswm.h>
@@ -129,6 +131,13 @@ namespace blunted {
       virtual float HDRGetOverallBrightness();
 
       void operator()();
+      virtual bool StepOnMainThread(bool first);
+      void LoopBegin();
+      void LoopEvents();
+      void LoopEnd();
+      bool swappedThisStep = false;
+      bool frameOpen = false;  // commands handled since the last swap
+      std::map<unsigned int, int> texKind;  // WebGL only: colour channels each texture stores (3 or 4)
 
     protected:
       SDL_GLContext context;

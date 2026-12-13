@@ -194,7 +194,12 @@ namespace blunted {
     EnvironmentManager::GetInstance().Destroy();
 
     TTF_Quit();
+#ifdef __APPLE__
+    // macOS: closing the window must happen on the main thread; main() calls
+    // SDL_Quit() there after the game thread has finished.
+#else
     SDL_Quit();
+#endif
 
     LogClose();
   }

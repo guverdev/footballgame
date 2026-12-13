@@ -1,0 +1,11 @@
+<object>
+
+	<geometry>
+		<filename>cr7_body.ase</filename>
+		<name>fullbody</name>
+		<properties>
+			<dynamic>true</dynamic>
+		</properties>
+	</geometry>
+
+</object>

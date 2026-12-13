@@ -1,0 +1,5 @@
+Modelo: Lionel Messi 2014 Barcelona 3d Model
+Autor: Peter Charles (https://sketchfab.com/dk3510329)
+Licencia: CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Fuente: https://sketchfab.com/3d-models/lionel-messi-2014-barcelona-3d-model-d545b2024e504fa2a6df17b4cac390f6
+Convertido con tools/glb2gf.py (pose, pesos y triangulos reducidos).

@@ -14,6 +14,7 @@
 
 #include "../data/matchdata.hpp"
 #include "player/humanoid/animcollection.hpp"
+#include "stadiumfx.hpp"
 #include "AIsupport/mentalimage.hpp"
 
 #include "../menu/menutask.hpp"
@@ -100,7 +101,11 @@ struct MissingAnim {
 };
 */
 
+class HackathonShow;
+
 class Match {
+
+  friend class HackathonShow;
 
   public:
     Match(MatchData *matchData, const std::vector<IHIDevice*> &controllers);
@@ -145,7 +150,9 @@ class Match {
 
     void SetGoalScored(bool onOff) { if (onOff == false) ballIsInGoal = false; goalScored = onOff; }
     bool IsGoalScored() const { return goalScored; }
+    bool IsGameOver() const { return gameOver; }
     int GetLastGoalTeamID() const { return lastGoalTeamID; }
+    unsigned long GetLastGoalActualTime_ms() const { return lastGoalActualTime_ms; }
     void SetLastTouchTeamID(int id, e_TouchType touchType = e_TouchType_Intentional_Kicked) { lastTouchTeamIDs[touchType] = id; lastTouchTeamID = id; referee->BallTouched(); }
     int GetLastTouchTeamID(e_TouchType touchType) const { return lastTouchTeamIDs[touchType]; }
     int GetLastTouchTeamID() const { return lastTouchTeamID; }
@@ -189,6 +196,12 @@ class Match {
 
     void FollowCamera(Quaternion &orientation, Quaternion &nodeOrientation, Vector3 &position, float &FOV, const Vector3 &targetPosition, float zoom);
     void SetReplayCamera(int camType, const Vector3 &target, float modifierValue);
+    // cinematics: camera at pos looking at target, fov in degrees
+    void SetLookAtCamera(const Vector3 &pos, const Vector3 &target, float fovDeg, float nearCap = 0.5f);
+    bool UpdateGoalCinematics();
+    bool UpdateSetPieceCamera();
+    HackathonShow *GetHackathon() { return hackathon; }
+    void SetSunBrightness(float factor); // 1 = the sun this match started with
 
     void SetAutoUpdateIngameCamera(bool autoUpdate = true) { if (autoUpdate != autoUpdateIngameCamera) { camPos.clear(); autoUpdateIngameCamera = autoUpdate; } }
 
@@ -257,6 +270,9 @@ class Match {
     boost::intrusive_ptr<Node> sunNode;
 
     boost::intrusive_ptr<Node> stadiumNode;
+    StadiumFX *stadiumFx;
+    HackathonShow *hackathon;
+    Vector3 sunBaseColor;
     boost::intrusive_ptr<Node> goalsNode;
 
     // camera user settings
@@ -288,6 +304,10 @@ class Match {
     unsigned long fetchedbuf_matchTime_ms;
     unsigned long fetchedbuf_actualTime_ms;
     unsigned long goalScoredTimer;
+    unsigned long lastGoalActualTime_ms = 0;
+    // goal cinematics: the scorer's facing when the close-up starts
+    Vector3 cineScorerDir;
+    int cineCut = -1;
 
     bool pause;
     e_MatchPhase matchPhase; // 0 - first half; 1 - second half; 2 - 1st extra time; 3 - 2nd extra time; 4 - penalties

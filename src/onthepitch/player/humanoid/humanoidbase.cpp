@@ -3,12 +3,14 @@
 // i do not offer support, so don't ask. to be used for inspiration :)
 
 #include <cmath>
+#include <set>
 #include "humanoid.hpp"
 
 #include "humanoid_utils.hpp"
 
 #include "../playerbase.hpp"
 #include "../../match.hpp"
+#include "../../glbkit.hpp"
 
 #include "../../../main.hpp"
 
@@ -100,6 +102,8 @@ HumanoidBase::HumanoidBase(PlayerBase *player, Match *match, boost::intrusive_pt
 
   float playerHeight = player->GetPlayerData()->GetHeight();
   zMultiplier = (1.0f / defaultPlayerHeight) * playerHeight;
+  GlbBody *glbBody = UseGlbPlayers() ? GlbBodies::FindByTemplate(fullbodySourceNode.get()) : 0;
+  if (glbBody) zMultiplier *= glbBody->heightFactor;
 
   boost::intrusive_ptr<Node> bla(new Node(*humanoidSourceNode.get(), "", GetScene3D()));
   humanoidNode = bla;
@@ -130,7 +134,16 @@ HumanoidBase::HumanoidBase(PlayerBase *player, Match *match, boost::intrusive_pt
   boost::static_pointer_cast<Geometry>(fullbodyNode->GetObject("fullbody"))->OnUpdateGeometryData();
 
   kitDiffuseTextureIdentString = "kit_template.png";
-  SetKit(kit);
+  if (UseGlbPlayers()) {
+    // GLB bodies: several textures may form the kit; swap all of them
+    boost::intrusive_ptr< Resource<GeometryData> > glbGeom = boost::static_pointer_cast<Geometry>(fullbodyNode->GetObject("fullbody"))->GetGeometryData();
+    glbGeom->resourceMutex.lock();
+    GlbApplyKit(glbGeom->GetResource()->GetTriangleMeshesRef(), kit);
+    glbGeom->resourceMutex.unlock();
+    boost::static_pointer_cast<Geometry>(fullbodyNode->GetObject("fullbody"))->OnUpdateGeometryData();
+  } else {
+    SetKit(kit);
+  }
 
 
   scene3D = GetScene3D();
@@ -150,7 +163,8 @@ HumanoidBase::HumanoidBase(PlayerBase *player, Match *match, boost::intrusive_pt
   scene3D->CreateSystemObjects(hairStyle);
   hairStyle->SetLocalMode(e_LocalMode_Absolute);
   hairStyle->SetGeometryData(geometry);
-  fullbodyTargetNode->AddObject(hairStyle);
+  // the GLB bodies bring their own hair
+  if (!UseGlbPlayers()) fullbodyTargetNode->AddObject(hairStyle);
 
   boost::intrusive_ptr < Resource<Surface> > hairTexture;
   hairTexture = ResourceManagerPool::GetInstance().GetManager<Surface>(e_ResourceType_Surface)->Fetch("media/objects/players/textures/hair/" + player->GetPlayerData()->GetHairColor() + ".png", true, true);
@@ -182,7 +196,7 @@ HumanoidBase::~HumanoidBase() {
   humanoidNode->Exit();
   humanoidNode.reset();
   fullbodyTargetNode->DeleteNode(fullbodyNode);
-  fullbodyTargetNode->DeleteObject(hairStyle);
+  if (UseGlbPlayers()) hairStyle->Exit(); else fullbodyTargetNode->DeleteObject(hairStyle);
 
   buf_TemporalHumanoidNodes.clear();
 
@@ -229,6 +243,19 @@ void HumanoidBase::PrepareFullbodyModel(std::map<Vector3, Vector3> &colorCoords)
     joint.origPos = jointsVec[i]->GetDerivedPosition();
     joints.push_back(joint);
   }
+  // GF_DUMP_JOINTS=1: print the rest pose the fullbody mesh is bound to (tools/glb2gf.py)
+  // once per distinct skeleton (GLB bodies scale trunk and upper arms)
+  static std::set<std::string> jointsDumped;
+  char skeletonKey[96];
+  snprintf(skeletonKey, sizeof(skeletonKey), "%.4f %.4f", joints[2].origPos.coords[2], joints[4].origPos.coords[2]);
+  if (getenv("GF_DUMP_JOINTS") && jointsDumped.insert(skeletonKey).second) {
+    printf("GFBODY %s\n", skeletonKey);
+    for (unsigned int i = 0; i < joints.size(); i++) {
+      Spatial *parent = joints[i].node->GetParent();
+      printf("GFJOINT %u %s %f %f %f parent=%s\n", i, joints[i].node->GetName().c_str(), joints[i].origPos.coords[0], joints[i].origPos.coords[1], joints[i].origPos.coords[2], parent ? parent->GetName().c_str() : "-");
+    }
+    fflush(stdout);
+  }
 
   boost::intrusive_ptr < Resource<GeometryData> > fullbodyGeometryData = boost::static_pointer_cast<Geometry>(fullbodyNode->GetObject("fullbody"))->GetGeometryData();
   fullbodyGeometryData->resourceMutex.lock();
@@ -251,6 +278,7 @@ void HumanoidBase::PrepareFullbodyModel(std::map<Vector3, Vector3> &colorCoords)
 
     // map is used for duplicate 'search'
     std::vector < std::vector<Vector3> > uniqueVertices;
+    std::map < std::pair<Vector3, Vector3>, int > uniqueLookup; // (position, texcoord) -> unique index
 
     // generate list of unique vertices and an array linking vertexIDs with uniqueVertexIDs
     int *uniqueIndices = new int[elementOffset / 3];
@@ -262,19 +290,16 @@ void HumanoidBase::PrepareFullbodyModel(std::map<Vector3, Vector3> &colorCoords)
       }
 
       // see if this one already exists; if not, add
-      bool duplicate = false;
+      // texcoord also needs to be shared
+      std::pair<Vector3, Vector3> key(elementalVertex[0], elementalVertex[2]);
+      std::map < std::pair<Vector3, Vector3>, int >::iterator found = uniqueLookup.find(key);
       int index = 0;
-      for (unsigned int i = 0; i < uniqueVertices.size(); i++) {
-        if (uniqueVertices[i][0] == elementalVertex[0] &&
-            uniqueVertices[i][2] == elementalVertex[2]) { // texcoord also needs to be shared
-          duplicate = true;
-          index = i;
-          break;
-        }
-      }
-      if (!duplicate) {
+      if (found != uniqueLookup.end()) {
+        index = found->second;
+      } else {
         uniqueVertices.push_back(elementalVertex);
         index = uniqueVertices.size() - 1;
+        uniqueLookup.insert(std::make_pair(key, index));
       }
       uniqueIndices[v / 3] = index;
     }

@@ -1,0 +1,5 @@
+Modelo: 3D Rigged Cristiano Ronaldo Al Nassr
+Autor: Lean_Lo1786 (https://sketchfab.com/pepito37383)
+Licencia: CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Fuente: https://sketchfab.com/3d-models/3d-rigged-cristiano-ronaldo-al-nassr-1424fba6eedb4d54a2621284f149a96c
+Convertido con tools/glb2gf.py (pose, pesos y triangulos reducidos).

@@ -1,0 +1,5 @@
+Modelo: neymar 3d free football model #free + animation
+Autor: Ltti....................Ttg (https://sketchfab.com/Ltti....................Ttg)
+Licencia: CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Fuente: https://sketchfab.com/3d-models/neymar-3d-free-football-model-free-animation-abe6e9655ca24423ad3d34a7c773a765
+Convertido con tools/glb2gf.py (pose, pesos y triangulos reducidos).

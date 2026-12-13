@@ -142,6 +142,12 @@ namespace blunted {
         resources.Unlock();
       }
 
+      // Looks a resource up without creating it when it is missing.
+      // Takes the same file name Fetch() takes (resources are keyed by file name only).
+      boost::intrusive_ptr < Resource<T> > FindExisting(const std::string &filename, bool &success) {
+        return Find(get_file_name(filename), success);
+      }
+
     protected:
 
       boost::intrusive_ptr < Resource<T> > Find(const std::string &identString, bool &success) {

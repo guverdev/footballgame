@@ -60,6 +60,10 @@ Gui2Page *PageFactory::CreatePage(const Gui2PageData &pageData) {
       page = new CreditsPage(windowManager, pageData);
       break;
 
+    case e_PageID_Controls:
+      page = new ControlsPage(windowManager, pageData);
+      break;
+
     case e_PageID_Settings:
       page = new SettingsPage(windowManager, pageData);
       break;

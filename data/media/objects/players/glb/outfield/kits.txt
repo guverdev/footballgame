@@ -1,0 +1,1 @@
+outfield_kit0.png outfield_kit0_mask.png

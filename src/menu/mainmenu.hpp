@@ -94,6 +94,22 @@ class OutroPage : public Gui2Page {
 
 };
 
+// The keys of the game on one sheet, read from the keyboard setup so it stays true after a remap.
+// The sheet itself (labels, key caps) is an image from tools/hack_gen.py.
+class ControlsPage : public Gui2Page {
+
+  public:
+    ControlsPage(Gui2WindowManager *windowManager, const Gui2PageData &pageData);
+    virtual ~ControlsPage();
+
+    void GoKeyboard();
+    void GoMenu();
+
+  protected:
+    void AddKey(float x, float y, const std::string &text);
+
+};
+
 class MainMenuPage : public Gui2Page {
 
   public:
@@ -101,7 +117,9 @@ class MainMenuPage : public Gui2Page {
     virtual ~MainMenuPage();
 
     void GoControllerSelect();
+    void GoScenario(int which);
     void GoLeague();
+    void GoControls();
     void GoSettings();
     void GoCredits();
     void GoOutro();

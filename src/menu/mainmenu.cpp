@@ -20,6 +20,8 @@ using namespace blunted;
 
 IntroPage::IntroPage(Gui2WindowManager *windowManager, const Gui2PageData &pageData) : Gui2Page(windowManager, pageData) {
 
+  // start screen: the hackathon poster (tools/hack_gen.py); the bars around it take its colour
+  windowManager->SetBlackoutColour(Vector3(9, 20, 16));
   windowManager->BlackoutBackground(true);
 
   Gui2Root *root = windowManager->GetRoot();
@@ -37,6 +39,7 @@ IntroPage::IntroPage(Gui2WindowManager *windowManager, const Gui2PageData &pageD
 
 IntroPage::~IntroPage() {
   windowManager->BlackoutBackground(false);
+  windowManager->SetBlackoutColour(Vector3(0, 0, 0));
 }
 
 void IntroPage::ProcessWindowingEvent(WindowingEvent *event) {
@@ -85,58 +88,167 @@ void OutroPage::ProcessKeyboardEvent(KeyboardEvent *event) {
 }
 
 
-MainMenuPage::MainMenuPage(Gui2WindowManager *windowManager, const Gui2PageData &pageData) : Gui2Page(windowManager, pageData) {
-  Gui2Image *title = new Gui2Image(windowManager, "image_main_title", 28, 32, 44, 20);
-  title->LoadImage("media/menu/main/title01.png");
+// --- controls sheet -----------------------------------------------------------------------
 
+namespace {
+
+  // what the key cap shows; SDL names are English and long ("Left Shift")
+  std::string KeyCapName(SDL_Keycode key) {
+    switch (key) {
+      case SDLK_UP: return "ARRIBA";
+      case SDLK_DOWN: return "ABAJO";
+      case SDLK_LEFT: return "IZQ";
+      case SDLK_RIGHT: return "DER";
+      case SDLK_RETURN: return "ENTER";
+      case SDLK_SPACE: return "ESPACIO";
+      case SDLK_LSHIFT: case SDLK_RSHIFT: return "SHIFT";
+      case SDLK_LCTRL: case SDLK_RCTRL: return "CTRL";
+      case SDLK_LALT: case SDLK_RALT: return "ALT";
+      case SDLK_TAB: return "TAB";
+      case SDLK_ESCAPE: return "ESC";
+      case SDLK_BACKSPACE: return "BORRAR";
+      default: break;
+    }
+    std::string name = SDL_GetKeyName(key);
+    if (name.empty()) return "?";
+    if (name.size() > 7) name = name.substr(0, 7);
+    return name;
+  }
+
+  SDL_Keycode MappedKey(int function) {
+    return (SDL_Keycode)GetConfiguration()->GetInt(("input_keyboard_" + int_to_str(function)).c_str(), (SDL_Keycode)defaultKeyIDs[function]);
+  }
+
+}
+
+ControlsPage::ControlsPage(Gui2WindowManager *windowManager, const Gui2PageData &pageData) : Gui2Page(windowManager, pageData) {
+
+  // tools/hack_gen.py controls(): same percent numbers as here
+  Gui2Image *sheet = new Gui2Image(windowManager, "image_controls_sheet", 4, 4, 92, 82);
+  sheet->LoadImage("media/menu/main/controls.png");
+  this->AddView(sheet);
+  sheet->Show();
+
+  const float columnX[3] = { 7.0f, 36.5f, 66.0f };
+  const float firstRowY = 33.0f, rowStep = 7.4f;
+
+  // always
+  bool arrows = MappedKey(e_ButtonFunction_Up) == SDLK_UP && MappedKey(e_ButtonFunction_Down) == SDLK_DOWN &&
+                MappedKey(e_ButtonFunction_Left) == SDLK_LEFT && MappedKey(e_ButtonFunction_Right) == SDLK_RIGHT;
+  AddKey(columnX[0], firstRowY, arrows ? "FLECHAS" : KeyCapName(MappedKey(e_ButtonFunction_Up)) + " " + KeyCapName(MappedKey(e_ButtonFunction_Left)));
+  AddKey(columnX[0], firstRowY + rowStep * 1, KeyCapName(MappedKey(e_ButtonFunction_Sprint)));
+  AddKey(columnX[0], firstRowY + rowStep * 2, KeyCapName(MappedKey(e_ButtonFunction_Dribble)));
+  AddKey(columnX[0], firstRowY + rowStep * 3, KeyCapName(MappedKey(e_ButtonFunction_Start)));
+  // with the ball
+  AddKey(columnX[1], firstRowY, KeyCapName(MappedKey(e_ButtonFunction_ShortPass)));
+  AddKey(columnX[1], firstRowY + rowStep * 1, KeyCapName(MappedKey(e_ButtonFunction_LongPass)));
+  AddKey(columnX[1], firstRowY + rowStep * 2, KeyCapName(MappedKey(e_ButtonFunction_HighPass)));
+  AddKey(columnX[1], firstRowY + rowStep * 3, KeyCapName(MappedKey(e_ButtonFunction_Shot)));
+  AddKey(columnX[1], firstRowY + rowStep * 4, KeyCapName(MappedKey(e_ButtonFunction_Switch)));
+  // without the ball
+  AddKey(columnX[2], firstRowY, KeyCapName(MappedKey(e_ButtonFunction_Pressure)));
+  AddKey(columnX[2], firstRowY + rowStep * 1, KeyCapName(MappedKey(e_ButtonFunction_Sliding)));
+  AddKey(columnX[2], firstRowY + rowStep * 2, KeyCapName(MappedKey(e_ButtonFunction_TeamPressure)));
+  AddKey(columnX[2], firstRowY + rowStep * 3, KeyCapName(MappedKey(e_ButtonFunction_KeeperRush)));
+  AddKey(columnX[2], firstRowY + rowStep * 4, KeyCapName(MappedKey(e_ButtonFunction_Switch)));
+
+  Gui2Button *buttonBack = new Gui2Button(windowManager, "button_controls_back", 0, 0, 28, 4.7, "Volver");
+  Gui2Button *buttonKeys = new Gui2Button(windowManager, "button_controls_keys", 0, 0, 28, 4.7, "Cambiar teclas");
+  buttonBack->sig_OnClick.connect(boost::bind(&ControlsPage::GoMenu, this));
+  buttonKeys->sig_OnClick.connect(boost::bind(&ControlsPage::GoKeyboard, this));
+
+  Gui2Grid *grid = new Gui2Grid(windowManager, "grid_controls", 20.5, 88, 59, 6);
+  grid->AddView(buttonBack, 0, 0);
+  grid->AddView(buttonKeys, 0, 1);
+  grid->UpdateLayout(0.4, 0.4, 0.3, 0.3);
+  this->AddView(grid);
+  grid->Show();
+
+  buttonBack->SetFocus();
+
+  this->Show();
+}
+
+ControlsPage::~ControlsPage() {
+}
+
+// one key name centred on its cap (the cap is 9 x 5 percent in the sheet image)
+void ControlsPage::AddKey(float x, float y, const std::string &text) {
+  const float capW = 9.0f, capH = 5.0f, textH = text.size() > 5 ? 2.5f : (text.size() > 1 ? 3.0f : 3.6f);
+  Gui2Caption *caption = new Gui2Caption(windowManager, "caption_controls_key_" + int_to_str((int)(x * 10)) + "_" + int_to_str((int)(y * 10)), x, y, capW, textH, text);
+  caption->SetColor(Vector3(12, 26, 22));
+  caption->SetOutlineColor(Vector3(236, 240, 232));
+  this->AddView(caption);
+  caption->SetPosition(x + (capW - caption->GetTextWidthPercent()) * 0.5f, y + (capH - textH) * 0.5f - 0.15f);
+  caption->Show();
+}
+
+void ControlsPage::GoKeyboard() {
+  CreatePage(e_PageID_Keyboard);
+}
+
+void ControlsPage::GoMenu() {
+  GoBack();
+}
+
+
+MainMenuPage::MainMenuPage(Gui2WindowManager *windowManager, const Gui2PageData &pageData) : Gui2Page(windowManager, pageData) {
+
+  // Hackathon Ready Set Go: the menu is the hackathon's. Title, panel and sponsors come from
+  // tools/hack_gen.py; the panel carries the two column headings, so its numbers and the grid's
+  // below go together.
+  Gui2Image *title = new Gui2Image(windowManager, "image_main_title", 14, 4, 72, 38);
+  title->LoadImage("media/menu/main/title01.png");
   this->AddView(title);
   title->Show();
 
-  buttons.push_back(new Gui2Button(windowManager, "button_main_start", 0, 0, 20, 3, "Match"));
-  buttons.push_back(new Gui2Button(windowManager, "button_main_cup", 0, 0, 20, 3, "Cup"));
-  buttons.push_back(new Gui2Button(windowManager, "button_main_league", 0, 0, 20, 3, "League"));
-  buttons.push_back(new Gui2Button(windowManager, "button_main_edit", 0, 0, 20, 3, "Editor"));
-  buttons.push_back(new Gui2Button(windowManager, "button_main_settings", 0, 0, 20, 3, "Settings"));
-  buttons.push_back(new Gui2Button(windowManager, "button_main_credits", 0, 0, 20, 3, "Credits"));
-  buttons.push_back(new Gui2Button(windowManager, "button_main_quit", 0, 0, 20, 3, "Exit"));
-  if (!IsReleaseVersion()) {
-    buttons.push_back(new Gui2Button(windowManager, "button_main_import", 0, 0, 20, 3, "Import FM"));
-  }
+  Gui2Image *panel = new Gui2Image(windowManager, "image_main_panel", 12, 45, 76, 41);
+  panel->LoadImage("media/menu/main/panel.png");
+  this->AddView(panel);
+  panel->Show();
+
+  Gui2Image *sponsors = new Gui2Image(windowManager, "image_main_sponsors", 10, 88.5, 80, 7);
+  sponsors->LoadImage("media/menu/main/sponsors.png");
+  this->AddView(sponsors);
+  sponsors->Show();
+
+  // (button captions are drawn in capitals, byte by byte: no accents here)
+  const float bw = 34, bh = 4.7;
+  buttons.push_back(new Gui2Button(windowManager, "button_main_start", 0, 0, bw, bh, "Jugar partido"));
+  buttons.push_back(new Gui2Button(windowManager, "button_main_controls", 0, 0, bw, bh, "Controles"));
+  buttons.push_back(new Gui2Button(windowManager, "button_main_settings", 0, 0, bw, bh, "Ajustes"));
+  buttons.push_back(new Gui2Button(windowManager, "button_main_credits", 0, 0, bw, bh, "Acerca de"));
+  buttons.push_back(new Gui2Button(windowManager, "button_main_quit", 0, 0, bw, bh, "Salir"));
+  buttons.push_back(new Gui2Button(windowManager, "button_main_benchips", 0, 0, bw, bh, "Gol Benchips"));
+  buttons.push_back(new Gui2Button(windowManager, "button_main_baggio", 0, 0, bw, bh, "Baggio 1994"));
+  buttons.push_back(new Gui2Button(windowManager, "button_main_rain", 0, 0, bw, bh, "De sol a lluvia"));
 
   buttons.at(0)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoControllerSelect, this));
-  buttons.at(2)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoLeague, this));
-  buttons.at(4)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoSettings, this));
-  buttons.at(5)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoCredits, this));
+  buttons.at(1)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoControls, this));
+  buttons.at(2)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoSettings, this));
+  buttons.at(3)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoCredits, this));
   if (!IsReleaseVersion()) {
-    buttons.at(6)->sig_OnClick.connect(boost::bind(&MenuTask::QuitGame, GetMenuTask()));
+    buttons.at(4)->sig_OnClick.connect(boost::bind(&MenuTask::QuitGame, GetMenuTask()));
   } else {
-    buttons.at(6)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoOutro, this));
+    buttons.at(4)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoOutro, this));
   }
-  if (!IsReleaseVersion()) {
-    buttons.at(7)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoImportDB, this));
-  }
+  buttons.at(5)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoScenario, this, 1));
+  buttons.at(6)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoScenario, this, 2));
+  buttons.at(7)->sig_OnClick.connect(boost::bind(&MainMenuPage::GoScenario, this, 3));
 
-  buttons.at(1)->SetActive(false);
-  buttons.at(2)->SetActive(false);
-  buttons.at(3)->SetActive(false);
+  grid = new Gui2Grid(windowManager, "grid_main", 15.2, 53.5, 70, 28);
 
-  grid = new Gui2Grid(windowManager, "grid_main", 29.25, 52, 41.5, 40);
+  for (int i = 0; i < 5; i++) grid->AddView(buttons.at(i), i, 0);
+  for (int i = 5; i < 8; i++) grid->AddView(buttons.at(i), i - 5, 1);
 
-  grid->AddView(buttons.at(0), 0, 0);
-  grid->AddView(buttons.at(1), 1, 0);
-  grid->AddView(buttons.at(2), 2, 0);
-  grid->AddView(buttons.at(3), 3, 0);
-  grid->AddView(buttons.at(4), 0, 1);
-  grid->AddView(buttons.at(5), 1, 1);
-  grid->AddView(buttons.at(6), 2, 1);
-  if (!IsReleaseVersion()) grid->AddView(buttons.at(7), 3, 1);
-
-  grid->UpdateLayout(0.25, 0.25, 0.25, 0.25);
+  grid->UpdateLayout(0.4, 0.4, 0.3, 0.3);
 
   this->AddView(grid);
   grid->Show();
 
-  buttons.at(pageData.properties->GetInt("selectedButtonID"))->SetFocus();
+  int selected = pageData.properties->GetInt("selectedButtonID");
+  if (selected < 0 || selected >= (int)buttons.size()) selected = 0;
+  buttons.at(selected)->SetFocus();
 
   this->Show();
 }
@@ -144,7 +256,44 @@ MainMenuPage::MainMenuPage(Gui2WindowManager *windowManager, const Gui2PageData 
 MainMenuPage::~MainMenuPage() {
 }
 
+// A surprise criterion on its own: the computer plays both teams and the match stages it
+// (see onthepitch/hackathon.hpp). 1 the Benchips goal, 2 USA 1994, 3 sun to rain.
+void MainMenuPage::GoScenario(int which) {
+
+  HackathonScenario &scenario = GetHackathonScenario();
+  scenario.penaltyAt_ms = which == 3 ? -1 : 9000;
+  scenario.baggio = which == 2;
+  scenario.sureGoal = which == 1;
+  scenario.rainAt_ms = which == 3 ? 6000 : (which == 2 ? -1 : 80000);
+
+  std::vector<SideSelection> sides;
+  int size = GetControllers().size();
+  for (int i = 0; i < size; i++) {
+    SideSelection side;
+    side.controllerID = i;
+    side.side = 0; // nobody holds a controller
+    sides.push_back(side);
+  }
+  GetMenuTask()->SetControllerSetup(sides);
+  GetMenuTask()->SetTeamIDs("3", "8");
+
+  this->Exit();
+
+  pageData.properties->Set("selectedButtonID", which);
+  Properties properties;
+  windowManager->GetPageFactory()->CreatePage((int)e_PageID_LoadingMatch, properties, 0);
+
+  delete this;
+}
+
 void MainMenuPage::GoControllerSelect() {
+
+  // the full match: penalties and rain come when the match brings them
+  HackathonScenario &scenario = GetHackathonScenario();
+  scenario.penaltyAt_ms = -1;
+  scenario.baggio = false;
+  scenario.sureGoal = false;
+  scenario.rainAt_ms = 80000;
 
   this->Exit();
 
@@ -167,11 +316,22 @@ void MainMenuPage::GoLeague() {
   delete this;
 }
 
+void MainMenuPage::GoControls() {
+
+  this->Exit();
+
+  pageData.properties->Set("selectedButtonID", 1);
+  Properties properties;
+  windowManager->GetPageFactory()->CreatePage((int)e_PageID_Controls, properties, 0);
+
+  delete this;
+}
+
 void MainMenuPage::GoSettings() {
 
   this->Exit();
 
-  pageData.properties->Set("selectedButtonID", 4);
+  pageData.properties->Set("selectedButtonID", 2);
   Properties properties;
   windowManager->GetPageFactory()->CreatePage((int)e_PageID_Settings, properties, 0);
 
@@ -181,7 +341,7 @@ void MainMenuPage::GoSettings() {
 void MainMenuPage::GoCredits() {
   this->Exit();
 
-  pageData.properties->Set("selectedButtonID", 5);
+  pageData.properties->Set("selectedButtonID", 3);
   Properties properties;
   windowManager->GetPageFactory()->CreatePage((int)e_PageID_Credits, properties, 0);
 

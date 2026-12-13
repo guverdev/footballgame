@@ -20,6 +20,9 @@ class ReplayPage : public Gui2Page {
 
     void OnClose();
     void Autorun(int replayHistoryOffset_ms, bool stayInReplay);
+    // after a goal: slow motion from before the goal until just after it,
+    // in two camera angles, then back to the match
+    void AutorunGoal(unsigned long goalTime_ms);
 
   protected:
 
@@ -40,6 +43,11 @@ class ReplayPage : public Gui2Page {
 
     bool autoRun;
     bool stayInReplay;
+    bool goalMode = false;
+    unsigned long goalTime_ms = 0;
+    unsigned long lastReal_ms = 0;
+    double goalViewTime_ms = 0;
+    void ProcessGoalReplay();
 
 };
 

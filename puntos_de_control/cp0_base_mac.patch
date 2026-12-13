@@ -1,0 +1,443 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5fa1eb1..82b413e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -42,7 +42,7 @@ include_directories(${SDL2_TTF_DIRS})
+ FIND_PACKAGE(SDL2_gfx REQUIRED)
+ include_directories(${SDL2_GFX_DIRS})
+ 
+-FIND_PACKAGE(Boost REQUIRED COMPONENTS system thread filesystem)
++FIND_PACKAGE(Boost REQUIRED COMPONENTS thread filesystem)
+ include_directories(${Boost_INCLUDE_DIR})
+ 
+ FIND_PACKAGE(OpenAL REQUIRED)
+@@ -98,7 +98,7 @@ add_library(menulib ${MENU_SOURCES} ${MENU_HEADERS})
+ add_library(datalib ${DATA_SOURCES} ${DATA_HEADERS})
+ 
+ set(LIBRARIES gamelib hidlib menulib datalib leaguelib blunted2
+-   Boost::filesystem Boost::system Boost::thread SQLite::SQLite3
++   Boost::filesystem Boost::thread SQLite::SQLite3
+    ${SDL2_IMAGE_LIBRARIES} ${SDL2_TTF_LIBRARIES} ${SDL2_GFX_LIBRARIES}
+    ${SDL2_LIBRARIES} ${OPENAL_LIBRARY} dl m ${OPENGL_LIBRARIES})
+ 
+diff --git a/data/media/shaders/ambient.frag b/data/media/shaders/ambient.frag
+index c3fac4b..526e1a9 100755
+--- a/data/media/shaders/ambient.frag
++++ b/data/media/shaders/ambient.frag
+@@ -62,9 +62,9 @@ float GetEdge(vec2 pos) {
+   float depths[9];
+   vec3 normals[9];
+   for (int i = 0; i < 9; i++) {
+-    float depth = texture2D(map_depth, pos + offsets[i] * 0.001).x;
++    float depth = texture(map_depth, pos + offsets[i] * 0.001).x;
+     depths[i] = cameraClip.y / (depth - cameraClip.x);
+-    normals[i] = texture2D(map_normal, pos + offsets[i] * 0.001).xyz;
++    normals[i] = texture(map_normal, pos + offsets[i] * 0.001).xyz;
+   }
+ 
+   vec4 deltas1;
+@@ -117,11 +117,11 @@ void main(void) {
+   texCoord.x /= contextWidth;
+   texCoord.y /= contextHeight;
+ 
+-  float depth = texture2D(map_depth, texCoord).x;
++  float depth = texture(map_depth, texCoord).x;
+ 
+   vec3 worldPosition = GetWorldPosition(texCoord, depth);
+ 
+-  vec3 base = texture2D(map_albedo, texCoord).xyz;
++  vec3 base = texture(map_albedo, texCoord).xyz;
+ 
+   float brightness = 0.15f;//0.25f;
+ 
+@@ -137,13 +137,13 @@ void main(void) {
+   vec2 noiseScale = vec2(contextWidth / 4.0f, contextHeight / 4.0f);
+   float SSAO_radius = 0.18f;//0.12f;
+ 
+-  vec3 normal = texture2D(map_normal, texCoord).xyz;
++  vec3 normal = texture(map_normal, texCoord).xyz;
+   float SSAO = 0.0;
+ 
+   vec3 viewPosition = vec3(viewMatrix * vec4(worldPosition, 1.0f));
+   vec3 viewNormal = vec3(viewMatrix * vec4(normal, 0.0f));
+ 
+-  vec3 randomVec = -texture2D(map_noise, texCoord * noiseScale).xyz * 2.0f - 1.0f;
++  vec3 randomVec = -texture(map_noise, texCoord * noiseScale).xyz * 2.0f - 1.0f;
+   vec3 tangent = normalize(randomVec - viewNormal * dot(randomVec, viewNormal));
+   vec3 bitangent = cross(viewNormal, tangent);
+   mat3 tbn = mat3(tangent, bitangent, viewNormal);
+@@ -184,7 +184,7 @@ void main(void) {
+ 
+   // self-illumination
+ 
+-  vec4 aux = texture2D(map_aux, texCoord.st);
++  vec4 aux = texture(map_aux, texCoord.st);
+   float self_illumination = aux.w;
+ 
+   vec3 fragColor = vec3(clamp(base * (1.0 + self_illumination), 0.0, 1.0));
+diff --git a/data/media/shaders/lighting.frag b/data/media/shaders/lighting.frag
+index b1d8909..03fb967 100755
+--- a/data/media/shaders/lighting.frag
++++ b/data/media/shaders/lighting.frag
+@@ -45,7 +45,7 @@ void main(void) {
+   texCoord.x /= contextWidth;
+   texCoord.y /= contextHeight;
+ 
+-  float depth = texture2D(map_depth, texCoord).x; // non-linear (0 .. 1)
++  float depth = texture(map_depth, texCoord).x; // non-linear (0 .. 1)
+ 
+   vec3 worldPosition = GetWorldPosition(texCoord, depth);
+ 
+@@ -57,7 +57,7 @@ void main(void) {
+ 
+   vec3 lightDir = normalize(lightPosition - worldPosition.xyz);
+ 
+-  vec4 normalshine = texture2D(map_normal, texCoord);
++  vec4 normalshine = texture(map_normal, texCoord);
+   vec3 normal = normalize(normalshine.xyz);
+ 
+   float nDotLD = dot(lightDir, normal);
+@@ -92,7 +92,7 @@ void main(void) {
+   vec3 eyeToFrag = worldPosition.xyz - cameraPosition;
+   vec3 refl = reflect(normalize(eyeToFrag), normal);
+ 
+-  vec4 base = texture2D(map_albedo, texCoord);
++  vec4 base = texture(map_albedo, texCoord);
+ 
+   float spec = base.w;
+   vec3 specularColor = lightColor;// * 0.2f + base.rgb * 0.8f;
+@@ -127,7 +127,7 @@ void main(void) {
+     }
+ 
+     // nice debug
+-    //shaded = pow(texture2D(map_depth, texCoord * 1.1f + vec2(0.05, 0.05)).r, 3.0f) * 3.0f - 0.6f;
++    //shaded = pow(texture(map_depth, texCoord * 1.1f + vec2(0.05, 0.05)).r, 3.0f) * 3.0f - 0.6f;
+ 
+     // how 'seriously' do we take shadows? various options below
+     //shaded *= 0.25;
+diff --git a/data/media/shaders/postprocess.frag b/data/media/shaders/postprocess.frag
+index 2972549..bc26b7c 100755
+--- a/data/media/shaders/postprocess.frag
++++ b/data/media/shaders/postprocess.frag
+@@ -59,18 +59,18 @@ void main(void) {
+   texCoord.x /= contextWidth;
+   texCoord.y /= contextHeight;
+ 
+-  vec4 accum = texture2D(map_accumulation, texCoord);
++  vec4 accum = texture(map_accumulation, texCoord);
+   vec3 base = accum.rgb;
+ 
+-  vec4 modifier = texture2D(map_modifier, texCoord);
++  vec4 modifier = texture(map_modifier, texCoord);
+ 
+   // edge blur
+   if (modifier.r > 0.0) {
+     vec3 smoothPixel = vec3(0);
+-    smoothPixel += texture2D(map_accumulation, texCoord + vec2(0, 1 / contextHeight)).xyz;
+-    smoothPixel += texture2D(map_accumulation, texCoord + vec2(1 / contextWidth, 0)).xyz;
+-    smoothPixel += texture2D(map_accumulation, texCoord + vec2(0, -1 / contextHeight)).xyz;
+-    smoothPixel += texture2D(map_accumulation, texCoord + vec2(-1 / contextWidth, 0)).xyz;
++    smoothPixel += texture(map_accumulation, texCoord + vec2(0, 1 / contextHeight)).xyz;
++    smoothPixel += texture(map_accumulation, texCoord + vec2(1 / contextWidth, 0)).xyz;
++    smoothPixel += texture(map_accumulation, texCoord + vec2(0, -1 / contextHeight)).xyz;
++    smoothPixel += texture(map_accumulation, texCoord + vec2(-1 / contextWidth, 0)).xyz;
+     smoothPixel *= 0.25;
+     base = base * (1.0 - modifier.r) + smoothPixel * modifier.r;
+     //base = base * (1.0 - modifier.r) + vec3(0, 0, 0) * modifier.r * 0.5 + smoothPixel * modifier.r * 0.5; // cartooney effect
+@@ -82,7 +82,7 @@ void main(void) {
+ 
+   int SSAO_blurSize = 4;
+ 
+-  float SSAO = 0.0f; // texture2D(map_modifier, texCoord).g;
++  float SSAO = 0.0f; // texture(map_modifier, texCoord).g;
+ 
+   vec2 texelSize = 1.0f / vec2(textureSize(map_modifier, 0));
+   vec2 hlim = vec2(float(-SSAO_blurSize) * 0.5f + 0.5f);
+@@ -101,7 +101,7 @@ void main(void) {
+ 
+   // fog
+ 
+-  float depth = texture2D(map_depth, texCoord).x;
++  float depth = texture(map_depth, texCoord).x;
+ 
+   // convert from non-linear to linear
+   float fragDepth = cameraClip.y / (depth - cameraClip.x);
+diff --git a/data/media/shaders/simple.frag b/data/media/shaders/simple.frag
+index 6e3b6f5..f4a5ae1 100755
+--- a/data/media/shaders/simple.frag
++++ b/data/media/shaders/simple.frag
+@@ -23,23 +23,23 @@ out vec4 stdout2;
+ 
+ void main(void) {
+ 
+-  vec4 base = texture2D(map_albedo, frag_texcoord.st);
++  vec4 base = texture(map_albedo, frag_texcoord.st);
+   if (base.a < 0.12) discard;
+   vec3 bump;
+   if (materialbools.x == 1.0f) {
+-    bump = normalize(texture2D(map_normal, frag_texcoord.st).xyz * 2.0 - 1.0);
++    bump = normalize(texture(map_normal, frag_texcoord.st).xyz * 2.0 - 1.0);
+   } else {
+     bump = vec3(0, 0, 1);
+   }
+   float spec;
+   if (materialbools.y == 1.0f) {
+-    spec = texture2D(map_specular, frag_texcoord.st).x * materialparams.y;
++    spec = texture(map_specular, frag_texcoord.st).x * materialparams.y;
+   } else {
+     spec = materialparams.y;
+   }
+   float illumination;
+   if (materialbools.z == 1.0f) {
+-    illumination = texture2D(map_illumination, frag_texcoord.st).x;
++    illumination = texture(map_illumination, frag_texcoord.st).x;
+   } else {
+     illumination = materialparams.z;
+   }
+diff --git a/src/main.cpp b/src/main.cpp
+index 9f64538..2624038 100755
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -269,7 +269,28 @@ class ThreadHudThread : public Thread {
+ };
+ 
+ 
++#ifdef __APPLE__
++static int game_main(int argc, const char** argv);
++
++// macOS: Cocoa needs the window and its events on the process main thread.
++// Run the game on a secondary thread; the main thread serves the renderer.
+ int main(int argc, const char** argv) {
++  int returnCode = 0;
++  boost::thread::attributes attrs;
++  attrs.set_stack_size(64 * 1024 * 1024);
++  boost::thread game(attrs, [&]() {
++    returnCode = game_main(argc, argv);
++    MainThreadRunner::Get().SignalExit();
++  });
++  MainThreadRunner::Get().Serve();
++  game.join();
++  return returnCode;
++}
++
++static int game_main(int argc, const char** argv) {
++#else
++int main(int argc, const char** argv) {
++#endif
+ 
+   config = new Properties();
+   if (argc > 1) configFile = argv[1];
+diff --git a/src/menu/menutask.cpp b/src/menu/menutask.cpp
+index 2598526..00f4c95 100755
+--- a/src/menu/menutask.cpp
++++ b/src/menu/menutask.cpp
+@@ -99,7 +99,9 @@ MenuTask::MenuTask(float aspectRatio, float margin, TTF_Font *defaultFont, TTF_F
+     for (int i = 0; i < size; i++) {
+       SideSelection side;
+       side.controllerID = i;
+-      if ((size > 1 && i == 1) || (size == 1 && i == 0)) {
++      if (getenv("GF_AIONLY")) {
++        side.side = 0;
++      } else if ((size > 1 && i == 1) || (size == 1 && i == 0)) {
+         side.side = -1;
+       } else {
+         side.side = 0;
+@@ -167,6 +169,10 @@ void MenuTask::ProcessPhase() {
+ }
+ 
+ bool MenuTask::QuickStart() {
++  // GF_QUICKSTART=1 skips the menus once, straight into a match (for testing).
++  // The constructor asks once and the first menu action asks again.
++  static int forcedCalls = getenv("GF_QUICKSTART") ? 2 : 0;
++  if (forcedCalls > 0) { forcedCalls--; return true; }
+   return !IsReleaseVersion() && EnvironmentManager::GetInstance().GetTime_ms() < 10000; // after 5 seconds, quickstart disabled (== after > 0 matches have been played)
+ }
+ 
+diff --git a/src/systems/graphics/graphics_system.cpp b/src/systems/graphics/graphics_system.cpp
+index 89e8ae7..df91d56 100644
+--- a/src/systems/graphics/graphics_system.cpp
++++ b/src/systems/graphics/graphics_system.cpp
+@@ -36,7 +36,7 @@ namespace blunted {
+     height = config.GetInt("context_y", 720);
+     bpp = config.GetInt("context_bpp", 32);
+     bool fullscreen = config.GetBool("context_fullscreen", false);
+-    renderer3DTask->Run();
++    renderer3DTask->RunOnMainThread();
+ 
+     boost::intrusive_ptr<Renderer3DMessage_CreateContext> createContext(new Renderer3DMessage_CreateContext(width, height, bpp, fullscreen));
+     renderer3DTask->messageQueue.PushMessage(createContext);
+@@ -70,7 +70,7 @@ namespace blunted {
+     renderer3DTask->messageQueue.PushMessage(R3Dshutdown);
+     R3Dshutdown->Wait();
+ 
+-    renderer3DTask->Join();
++    renderer3DTask->JoinMainThread();
+     delete renderer3DTask;
+     renderer3DTask = NULL;
+   }
+diff --git a/src/systems/graphics/rendering/opengl_renderer3d.cpp b/src/systems/graphics/rendering/opengl_renderer3d.cpp
+index fe378dd..f90436e 100644
+--- a/src/systems/graphics/rendering/opengl_renderer3d.cpp
++++ b/src/systems/graphics/rendering/opengl_renderer3d.cpp
+@@ -70,7 +70,40 @@ struct GLfunctions {
+   OpenGLRenderer3D::~OpenGLRenderer3D() {
+   };
+ 
++  // Debug and test aid: GF_SHOT_DIR=<folder> saves the screen as BMP every
++  // GF_SHOT_EVERY_MS milliseconds (default 2000). F11 saves one frame on demand.
++  static bool screenshotRequested = false;
++
++  void RequestScreenshot() { screenshotRequested = true; }
++
++  static void SaveScreenshot(int width, int height, const std::string &path) {
++    std::vector<unsigned char> pixels(width * height * 4);
++    mapping.glPixelStorei(GL_PACK_ALIGNMENT, 1);
++    mapping.glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, &pixels[0]);
++    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ABGR8888);
++    if (!surface) return;
++    for (int y = 0; y < height; y++) {
++      memcpy((unsigned char*)surface->pixels + y * surface->pitch, &pixels[(height - 1 - y) * width * 4], width * 4);
++    }
++    SDL_SaveBMP(surface, path.c_str());
++    SDL_FreeSurface(surface);
++  }
++
+   void OpenGLRenderer3D::SwapBuffers() {
++    static const char *shotDir = getenv("GF_SHOT_DIR");
++    static int shotEvery = getenv("GF_SHOT_EVERY_MS") ? atoi(getenv("GF_SHOT_EVERY_MS")) : 2000;
++    static unsigned long lastShot = 0;
++    static int shotCount = 0;
++    unsigned long now = EnvironmentManager::GetInstance().GetTime_ms();
++    bool timed = shotDir && now - lastShot >= (unsigned long)shotEvery;
++    if (timed || screenshotRequested) {
++      std::string dir = shotDir ? shotDir : ".";
++      char name[64];
++      snprintf(name, sizeof(name), "/shot_%05d.bmp", shotCount++);
++      SaveScreenshot(context_width, context_height, dir + name);
++      lastShot = now;
++      screenshotRequested = false;
++    }
+     SDL_GL_SwapWindow(window);
+   }
+ 
+@@ -362,6 +395,14 @@ struct GLfunctions {
+ 
+     SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
+ 
++#ifdef __APPLE__
++    // macOS only offers GLSL 150 (#version 150 shaders) in a 3.2+ core profile.
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
++#endif
++
+     //SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+     //SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+     //SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+@@ -2284,6 +2325,9 @@ struct GLfunctions {
+               case SDLK_F12:
+                 EnvironmentManager::GetInstance().SignalQuit();
+                 break;
++              case SDLK_F11:
++                RequestScreenshot();
++                break;
+               default:
+                 break;
+             }
+diff --git a/src/types/thread.hpp b/src/types/thread.hpp
+index 7bff9ee..61832cb 100644
+--- a/src/types/thread.hpp
++++ b/src/types/thread.hpp
+@@ -66,9 +66,22 @@ namespace blunted {
+ 
+ 
+       void Run() {
++#ifdef __APPLE__
++        // macOS gives secondary threads only 512 KiB of stack; Linux gives 8 MiB.
++        boost::thread::attributes attrs;
++        attrs.set_stack_size(8 * 1024 * 1024);
++        thread = boost::thread(attrs, boost::ref( *this ));
++#else
+         thread = boost::thread(boost::ref( *this ));
++#endif
+       }
+ 
++      // Runs operator()() on the process main thread instead of a new thread.
++      // macOS (Cocoa) only allows windows and event handling there.
++      // Elsewhere it is the same as Run().
++      void RunOnMainThread();
++      void JoinMainThread();
++
+       void Join() {
+         thread.join();
+       }
+@@ -86,6 +99,68 @@ namespace blunted {
+   };
+ 
+ 
++#ifdef __APPLE__
++  // The main thread serves Thread objects submitted with RunOnMainThread().
++  // main() starts the game on a secondary thread and calls Serve().
++  class MainThreadRunner {
++    public:
++      static MainThreadRunner &Get() {
++        static MainThreadRunner instance;
++        return instance;
++      }
++
++      void Submit(Thread *t) {
++        boost::mutex::scoped_lock lock(mutex);
++        pending = t;
++        done = false;
++        cond.notify_all();
++      }
++
++      void WaitDone() {
++        boost::mutex::scoped_lock lock(mutex);
++        while (!done) cond.wait(lock);
++      }
++
++      void SignalExit() {
++        boost::mutex::scoped_lock lock(mutex);
++        exiting = true;
++        cond.notify_all();
++      }
++
++      // Call from the main thread. Returns when SignalExit() is called.
++      void Serve() {
++        while (true) {
++          Thread *t = 0;
++          {
++            boost::mutex::scoped_lock lock(mutex);
++            while (!pending && !exiting) cond.wait(lock);
++            if (!pending) return;
++            t = pending;
++            pending = 0;
++          }
++          (*t)();
++          boost::mutex::scoped_lock lock(mutex);
++          done = true;
++          cond.notify_all();
++        }
++      }
++
++    private:
++      MainThreadRunner() : pending(0), done(true), exiting(false) {}
++      boost::mutex mutex;
++      boost::condition_variable cond;
++      Thread *pending;
++      bool done;
++      bool exiting;
++  };
++
++  inline void Thread::RunOnMainThread() { MainThreadRunner::Get().Submit(this); }
++  inline void Thread::JoinMainThread() { MainThreadRunner::Get().WaitDone(); }
++#else
++  inline void Thread::RunOnMainThread() { Run(); }
++  inline void Thread::JoinMainThread() { Join(); }
++#endif
++
+   // messages
+ 
+   class Message_Shutdown : public Command {
