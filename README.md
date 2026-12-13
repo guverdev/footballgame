@@ -1,5 +1,5 @@
 
-# ⚽ FootballGameV3
+# ⚽ FootballGame
 
 ![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?logo=linux&logoColor=black)
 ![Language](https://img.shields.io/badge/Language-C++-00599C?logo=cplusplus&logoColor=white)
