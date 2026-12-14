@@ -1,14 +1,32 @@
-# FootballGame
+# ⚽ FootballGame
 
 Juego de fútbol 3D con partidos contra la inteligencia artificial, penales, repeticiones, narración y cambios de clima. Incluye demostraciones del penal de Baggio de 1994, un gol de penal con estadísticas y la transición de sol a lluvia.
 
-## Cómo ejecutarlo
+[Ejecutar](#inicio-rápido) · [Instalar](#instalación-por-sistema) · [Modos de juego](#menú-del-juego) · [Capturas](#capturas-del-juego) · [Ayuda](#si-no-inicia)
 
-Elige las instrucciones de tu sistema:
+![Menú principal de FootballGame con las opciones de partido, controles, ajustes y demostraciones](docs/images/menu-principal.png)
 
-- [Arch Linux / CachyOS](#arch-linux--cachyos): compilación y arranque comprobados en el equipo de desarrollo.
-- [Windows](#windows-con-wsl-2): ejecución mediante Ubuntu en WSL 2; no comprobada en este proyecto.
-- [macOS](#macos): instrucciones de compilación pendientes de comprobar en un Mac.
+**Todo desde el menú principal.** Inicia un partido, consulta los controles o elige una demostración automática de penal, Baggio 1994 o cambio de clima.
+
+## Inicio rápido
+
+Si ya compilaste el juego, ejecuta desde la carpeta del proyecto:
+
+```bash
+bash jugar.sh
+```
+
+El script inicia `build/gameplayfootball` desde `build/`, donde debe encontrar las carpetas `media/` y `databases/`. No basta con copiar únicamente el ejecutable.
+
+**¿Es la primera vez?** Sigue la instalación de tu sistema. En Windows, utiliza la terminal de Ubuntu de WSL 2.
+
+## Instalación por sistema
+
+| Sistema | Método | Estado |
+| --- | --- | --- |
+| [Arch Linux / CachyOS](#arch-linux--cachyos) | Compilación local | Compilación y arranque comprobados |
+| [Windows](#windows-con-wsl-2) | Ubuntu en WSL 2 | Pendiente de comprobar |
+| [macOS](#macos) | Compilación con Homebrew | Pendiente de comprobar |
 
 Necesitas una sesión gráfica y soporte OpenGL. Cada sistema debe compilar su propio ejecutable.
 
@@ -111,18 +129,6 @@ cp -R data/. build/
 bash jugar.sh
 ```
 
-## Abrir el juego después de compilar
-
-Desde la carpeta del proyecto, en la terminal del sistema utilizado para compilar:
-
-```bash
-bash jugar.sh
-```
-
-El script inicia `build/gameplayfootball` desde `build/`, donde debe encontrar las carpetas `media/` y `databases/`. No basta con copiar únicamente el ejecutable.
-
-En Windows, ejecuta este comando dentro de Ubuntu.
-
 ## Menú del juego
 
 | Opción | Qué permite hacer |
@@ -135,6 +141,20 @@ En Windows, ejecuta este comando dentro de Ubuntu.
 | **De sol a lluvia** | Ver una transición meteorológica en una demostración automática. |
 
 Las tres demostraciones utilizan jugadores controlados por la inteligencia artificial.
+
+## Capturas del juego
+
+### Preparación del penal
+
+![Vista detrás de Baggio, con el portero frente al balón y un anuncio de penal presentado por Pragmatic y Holistec](docs/images/preparacion-penal.png)
+
+La cámara se coloca detrás del ejecutante antes del disparo. La presentación del penal muestra a **Pragmatic y Holistec**, junto con el marcador patrocinado por **PJG System** y las tribunas del estadio.
+
+### Gol y estadísticas
+
+![Gol de penal de Italia ante Perú con el anuncio de PJG System y el panel Benchips de estadísticas](docs/images/gol-estadisticas.png)
+
+Tras la conversión, el marcador muestra **Italia 1–0 Perú**. El panel **Benchips** detalla el ejecutante, la velocidad, la colocación, el tiempo al arco y los penales anotados. El aviso inferior indica que se está grabando la repetición; no confirma que el video ya se haya exportado o compartido.
 
 ## Si no inicia
 
