@@ -1,135 +1,114 @@
-## Gameplay Football
-Football game, a fork of discontinued [GameplayFootball](https://github.com/BazkieBumpercar/GameplayFootball) written by [Bastiaan Konings Schuiling](http://www.properlydecent.com/).
+# FootballGame
 
-In 2019, Google Brain team picked up a game and created a Reinforcement Learning environment based on it - [Google Research Football](https://github.com/google-research/football). They made some improvements to the game, updated the libraries, but threw away everything (e.g. menus, audio effects, etc.) that was not necessary for their task.
+Juego de fútbol 3D basado en [Gameplay Football](https://github.com/BazkieBumpercar/GameplayFootball), de Bastiaan Konings Schuiling, adaptado para el hackathon con penales, patrocinadores, tifos, narración y una transición de sol a lluvia.
 
-The goal of this repository is to update the existing code, based on Google Brain's changes (see `google_brain` branch) and other forks, and make it compiling and running on as many platforms as possible. PRs are always welcome.  
+Esta guía describe la compilación y ejecución en **Linux**, donde se comprobó el arranque del juego.
 
-## Building from source
+## Si ya está compilado
 
-### Linux
-Install required dependencies: 
+Desde la carpeta del proyecto:
+
 ```bash
-sudo apt-get install git cmake build-essential libgl1-mesa-dev libsdl2-dev \
-libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev libopenal-dev libboost-all-dev \
-libdirectfb-dev libst-dev mesa-utils xvfb x11vnc libsqlite3-dev
+bash jugar.sh
 ```
 
-Run the following commands:
+Se abrirá la ventana del juego. Si no existe `build/gameplayfootball`, sigue los pasos de instalación.
+
+## Instalación y compilación
+
+### 1. Instalar las dependencias
+
+Se necesita un entorno gráfico con soporte OpenGL, un compilador de C++ y las bibliotecas de desarrollo del juego.
+
+**Ubuntu / Debian**
+
 ```bash
-# Clone the repository
-git clone https://github.com/vi3itor/GameplayFootball.git
-cd GameplayFootball
+sudo apt update
+sudo apt install git cmake build-essential libgl1-mesa-dev \
+  libsdl2-dev libsdl2-image-dev libsdl2-ttf-dev libsdl2-gfx-dev \
+  libopenal-dev libboost-all-dev libsqlite3-dev
+```
 
-# Copy the contents of `data` directory into `build`
-cp -R data/. build
+**Arch Linux / CachyOS**
 
-# Go to `build` directory
+```bash
+sudo pacman -S --needed base-devel git cmake mesa libglvnd \
+  sdl2-compat sdl2_image sdl2_ttf sdl2_gfx openal boost boost-libs sqlite
+```
+
+### 2. Obtener el proyecto
+
+Si ya tienes este repositorio, entra en su carpeta y omite la descarga.
+
+```bash
+git clone https://github.com/guverdev/footballgame.git
+cd footballgame
+```
+
+### 3. Compilar y copiar los recursos
+
+Ejecuta desde la raíz del repositorio:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build build --parallel 4
+cp -a data/. build/
+```
+
+La compilación genera `build/gameplayfootball`. La copia coloca las imágenes, sonidos, modelos y bases de datos junto al ejecutable.
+
+El parámetro `CMAKE_POLICY_VERSION_MINIMUM=3.5` permite configurar este proyecto antiguo con la versión de CMake utilizada en la prueba local. Pueden aparecer advertencias de compatibilidad; la compilación debe terminar sin errores.
+
+### 4. Ejecutar
+
+Desde la raíz del repositorio:
+
+```bash
+bash jugar.sh
+```
+
+El script entra en `build/` antes de iniciar el juego para que encuentre sus recursos. También puedes hacerlo manualmente:
+
+```bash
 cd build
-# Generate Makefile
-cmake ..
-# Compile the game
-make -j$(nproc)
-```
-
-Run the game:
-```bash
 ./gameplayfootball
 ```
 
-### MacOS (Work in Progress)
-**Important**: Currently, the game can be compiled on Mac OS, but it is not running yet, because rendering must be done on the Main Thread.
+## Qué probar
 
-To install required dependencies you need [`brew`](https://brew.sh/) which can be installed in Terminal by running:
+| Opción del menú | Función |
+| --- | --- |
+| **Jugar partido** | Configurar e iniciar un partido. |
+| **Controles** | Consultar los controles del juego. |
+| **Ajustes** | Configurar las opciones disponibles. |
+| **Gol Benchips** | Ver una demostración automática de un penal con estadísticas y repetición. |
+| **Baggio 1994** | Ver una recreación guionada del penal fallado. |
+| **De sol a lluvia** | Ver la transición meteorológica durante una demostración automática. |
+
+Las tres demostraciones se ejecutan con jugadores controlados por la IA.
+
+## Volver a compilar después de cambios
+
+Desde la raíz del repositorio:
+
 ```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install.sh)"
+cmake --build build --parallel 4
+cp -a data/. build/
+bash jugar.sh
 ```
 
-```bash
-# Install dependencies
-brew install git cmake sdl2 sdl2_image sdl2_ttf sdl2_gfx boost openal-soft
-# Navigate to the directory where you want to put the repository
-cd ~
-# Clone the repository
-git clone https://github.com/vi3itor/GameplayFootball.git
-cd GameplayFootball
-# Copy the contents of `data` directory into `build`
-cp -R data/. build
+Si cambian las dependencias o la configuración de compilación, repite también el comando de configuración del paso 3.
 
-# Go to `build` directory
-cd build
-# Generate Makefile
-cmake ..
-# Compile the game
-make -j$(nproc)
+## Problemas frecuentes
 
-# Run the game (Currently is not working)
-./gameplayfootball
-```
+- **No existe `build/gameplayfootball`:** completa la compilación y revisa el primer error que muestre la terminal.
+- **Faltan imágenes, sonidos o bases de datos:** ejecuta `cp -a data/. build/` desde la raíz y abre el juego mediante `bash jugar.sh`.
+- **CMake no encuentra una biblioteca:** instala el paquete de desarrollo correspondiente y repite el paso 3.
+- **La compilación consume demasiada memoria:** cambia `--parallel 4` por `--parallel 2` o `--parallel 1`.
+- **No se abre una ventana:** ejecútalo desde una sesión gráfica y revisa los errores de la terminal.
 
+### Grabación de Gol Benchips
 
+El juego intenta guardar el clip en `~/Movies/GolBenchips/` y genera un archivo `compartir.txt`. Para convertir los cuadros a video necesita `ffmpeg` instalado y disponible en `PATH`. Asegúrate de que exista la carpeta `~/Movies`.
 
-### Windows (Work in Progress)
-
-Download and install:
-- [Visual Studio 2019](https://visualstudio.microsoft.com/downloads/),
-- [Git](https://git-scm.com/download/win),
-- [CMake](https://cmake.org/download/) (make sure to add it to the system PATH).
-
-Install [`vcpkg`](https://github.com/microsoft/vcpkg) as explained in [Quick Start Guide](https://github.com/microsoft/vcpkg#quick-start-windows) or simply:
-create a directory, e.g. `C:\dev`, open Command Prompt and run the following commands: 
-```bat
-% Navigate to the created directory
-cd C:\dev
-
-% Clone vckpg
-git clone https://github.com/microsoft/vcpkg
-
-% Run installation script
-.\vcpkg\bootstrap-vcpkg.bat
-```
-Install required dependencies (all triplets **must be `x86-windows`**):
-```bat 
-.\vcpkg.exe install --triplet x86-windows boost:x86-windows sdl2 sdl2-image[libjpeg-turbo] sdl2-ttf sdl2-gfx opengl openal-soft
-```
-
-```bat
-% Navigate to the directory where you want to put the repository
-cd C:\dev
-
-% Clone repository
-git clone https://github.com/vi3itor/GameplayFootball.git 
-cd GameplayFootball
-
-% Switch to windows branch
-git switch windows
-
-
-% Copy the contents of `data` directory into `build\Debug` or (and) `build\Release`
-xcopy /e /i data build\Debug
-xcopy /e /i data build\Release
-```
-Go to `build` directory and generate `cmake` files. Make sure that you correctly set the directory for `vcpkg` (in our case it is installed into `C:\dev\vcpkg`):
-```bat
-cd build
-
-cmake .. -DCMAKE_GENERATOR_PLATFORM=Win32 -DCMAKE_TOOLCHAIN_FILE=C:/dev/vcpkg/scripts/buildsystems/vcpkg.cmake -DCMAKE_WINDOWS_EXPORT_ALL_SYMBOLS=TRUE  
-```
-To build `Release` version:
-```bat
-cmake --build . --parallel --config Release
-```
-For `Debug` version:
-```bat
-cmake --build . --parallel --config Debug
-```
-
-That's it! Run `gameplayfootball.exe` inside `build\Release` directory (or inside `build\Debug` for `Debug` version)
-
-
-## Problems? 
-If you have any problems please open an issue. 
-
-
-### Donate
-If you want to thank Bastiaan for his great work, consider a donation to his Bitcoin address 1JHnTe2QQj8RL281fXFiyvK9igj2VhPh2t
+El mensaje de guardado no garantiza que la conversión haya terminado correctamente: comprueba el archivo `gol_benchips.mp4` antes de compartirlo. La publicación del video es manual.
